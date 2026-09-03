@@ -1,0 +1,98 @@
+# Duck Backflip
+
+Teaching the [Open Duck Mini v2](https://github.com/apirrone/Open_Duck_Mini) to backflip in simulation
+(MuJoCo Playground / MJX / Brax PPO), built on a vendored copy of
+[Open_Duck_Playground](https://github.com/apirrone/Open_Duck_Playground) (see `UPSTREAM.md`).
+The upstream `joystick` and `standing` tasks are untouched; the new `backflip` task lives next to them.
+`PLAN.md` has the design and the feasibility ladder.
+
+## Setup
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv sync --extra rscope              # macOS / CPU
+uv sync --extra cuda --extra rscope # Linux + NVIDIA GPU
+```
+
+Python 3.11/3.12. The lock pins jax 0.4.38, mujoco 3.10, playground 0.0.5, brax 0.12.5 on every platform.
+
+## Feasibility first
+
+```bash
+uv run python scripts/feasibility_jump.py
+```
+
+Open-loop crouch/extend/tuck in plain MuJoCo, sweeping servo torque, gain, damping and reflected rotor inertia
+(`armature`). With the identified servo model the duck hops about 1 cm: the 0.027 kg·m² armature, not the torque,
+is the limiter. The script prints the smallest relaxation that gives at least 0.35 s of flight and the matching
+`--set` flags for training.
+
+## Train
+
+```bash
+RELAXED="--set actuator.force_scale=6 --set actuator.kp_scale=4 --set actuator.damping_scale=0.2 --set actuator.armature_scale=0.1"
+uv run python playground/open_duck_mini_v2/runner.py --env backflip --output_dir checkpoints/backflip_relaxed \
+    --num_timesteps 100000000 --num_envs 4096 --num_evals 20 --discounting 0.99 $RELAXED
+```
+
+- Every PPO knob is a flag (`--num_envs`, `--batch_size`, `--unroll_length`, `--learning_rate`, ...);
+  a free T4 fits 4096 envs.
+- Env config overrides: `--set key=value` (repeatable) or `--config_overrides '{"actuator.force_scale": 6}'`.
+- Checkpoints (`ckpt_<step>/` with `config.json`) and an ONNX policy are written at every eval;
+  resume with `--restore_checkpoint_path checkpoints/backflip_relaxed` (a run dir means its latest checkpoint).
+- Tighten toward the identified servos by warm-starting with smaller scales and finally `--set max_motor_velocity=5.24`.
+- TensorBoard: `uv run tensorboard --logdir checkpoints`. Watch `eval/episode_trick/success`, `trick/peak_rot`,
+  `trick/level`, `trick/flight_time` (sums over the episode; the trick metrics are logged once per episode).
+- Live rollouts: add `--rscope_envs 4`, then `uv run mjpython -m rscope` (macOS) or `uv run python -m rscope`.
+
+Curriculum: each environment keeps its own level (0 = straight hop ... 5 = full 2π flip) in `state.info`,
+promoted after 3 consecutive successes and demoted after 6 failures. Evaluation always runs at the final level.
+`--set curriculum.mode=assist` switches to the external-assist ramp instead of the rotation-target ramp.
+
+## GPU on Modal (checkpoints on a persistent volume)
+
+```bash
+modal profile activate <your-workspace>
+DUCK_GPU=T4 modal run --detach modal/train_modal.py::train --args "--env backflip --output_dir /vol/runs/backflip_relaxed \
+    --num_timesteps 100000000 --num_envs 4096 --num_evals 20 --discounting 0.99 $RELAXED --rscope_envs 4 --rscope_dir /vol/rscope"
+modal app logs duck-backflip
+modal run modal/train_modal.py::render --args "--checkpoint /vol/runs/backflip_relaxed --out /vol/videos/backflip.mp4 --replay --slowmo 4 \
+    --config_overrides '{\"actuator.force_scale\": 6, \"actuator.kp_scale\": 4, \"actuator.damping_scale\": 0.2, \"actuator.armature_scale\": 0.1}'"
+modal volume get duck-backflip-checkpoints videos/backflip.mp4 videos/
+scripts/rscope_pull.sh   # rscope viewer on the rollouts dumped by a Modal run
+```
+
+`colab/train_duck.ipynb` does the same on a free Colab T4 with checkpoints on Google Drive.
+
+## Render
+
+```bash
+uv run python scripts/render_rollout.py --checkpoint checkpoints/backflip_relaxed --out videos/backflip.mp4 \
+    --replay --slowmo 4 --camera side $RELAXED_JSON
+```
+
+Frames are recorded at every physics sub-step (500 Hz) so slow motion stays smooth; `--replay` writes the
+real-time clip followed by the slow-motion clip of the flip window. Headless Linux uses EGL automatically.
+Pass the same actuator overrides as training via `--config_overrides` (JSON) so the policy sees the model it
+was trained on. Cameras: `side`, `front`, `iso`, `free`.
+
+## Checks
+
+```bash
+scripts/smoke_test.sh                     # CPU end to end, ~10 min
+uv run python scripts/test_onnx_export.py # exporter vs Brax, 1e-5
+```
+
+## Layout
+
+```
+playground/common/       runner.py, checkpoint_utils.py, export_onnx_np.py, rollout.py, render.py
+playground/open_duck_mini_v2/
+    backflip.py          the task (rewards, curriculum, terminations)
+    duck_base.py         shared env base: patched assets, actuator scaling, sub-step recording
+    xml_utils.py         in-memory collision primitives + contact bitmasks
+    randomize_ext.py     name-based domain randomization
+    xmls/scene_backflip.xml
+scripts/                 feasibility_jump.py render_rollout.py test_onnx_export.py smoke_test.sh rscope_pull.sh
+modal/train_modal.py     colab/train_duck.ipynb
+```

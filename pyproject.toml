@@ -1,0 +1,49 @@
+[project]
+name = "duck-backflip"
+version = "0.1.0"
+description = "Open Duck Mini v2 learns a backflip and football freestyle tricks in MuJoCo Playground (MJX + Brax PPO)"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "jax==0.4.38",
+    "jaxlib==0.4.38",
+    "mujoco==3.10.0",
+    "mujoco-mjx==3.10.0",
+    "playground==0.0.5",
+    "brax==0.12.5",
+    "flax>=0.10.0",
+    "orbax-checkpoint>=0.11.0",
+    "ml-collections>=1.0.0",
+    "etils[epath]>=1.11.0",
+    "numpy>=2.0",
+    "mediapy>=1.2.2",
+    "matplotlib>=3.9",
+    "onnx>=1.16",
+    "onnxruntime>=1.20.1",
+    "tensorboardX>=2.6",
+    "tensorboard>=2.16",
+    "jaxtyping>=0.2.38",
+]
+
+[project.optional-dependencies]
+# GPU training (Linux only: Colab / Kaggle / Modal / any CUDA 12 box).
+cuda = ["jax[cuda12]==0.4.38; sys_platform == 'linux'"]
+# Live rollout viewer while training (needs a display; run the viewer locally).
+rscope = ["rscope>=0.0.8"]
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["playground", "playground.common", "playground.open_duck_mini_v2", "scripts"]
+
+[tool.setuptools.package-data]
+"playground.open_duck_mini_v2" = ["xmls/*.xml", "xmls/assets/*", "data/*.pkl"]
+
+[tool.uv]
+# Keep the lock installable on an Intel Mac (CPU smoke tests) as well as Linux/CUDA (training).
+required-environments = [
+    "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]

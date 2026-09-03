@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.egg-info/
+.tmp/
+checkpoints/
+runs/
+rscope/
+videos/tmp/
+*.onnx
+robot_saved_obs.pkl
+mujoco_saved_obs.pkl
+.ipynb_checkpoints/
+.DS_Store
+uv.lock.bak
