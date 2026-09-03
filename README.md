@@ -171,9 +171,18 @@ train on; `--config_overrides` still wins if you want to see it fail elsewhere. 
 ## Checks
 
 ```bash
-scripts/smoke_test.sh                     # CPU end to end, ~10 min
-uv run python scripts/test_onnx_export.py # exporter vs Brax, 1e-5
+scripts/smoke_test.sh                       # CPU end to end, both tasks
+uv run python scripts/test_onnx_export.py   # exporter vs Brax, 1e-5
+uv run python scripts/test_centroidal.py    # centroidal momentum vs mj_subtreeVel, conservation
+uv run python scripts/test_spawns.py        # no football stage spawns the ball inside the robot
+uv run python scripts/flip_budget.py        # what a backflip costs this robot
 ```
+
+The invariant checks exist because three separate simulation artifacts looked like success during
+this project: a solver setting that inflated a jump to 2.77 m, an actuator config that reported a
+124 cm jump while every environment was numerically diverged, and a ball spawned inside the robot
+that the contact solver ejected 4.7 m. Each was caught by measuring rather than by watching a
+reward go up.
 
 ## Layout
 
