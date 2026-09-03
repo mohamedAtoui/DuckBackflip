@@ -117,6 +117,31 @@ step misses almost every hit. And the ball has to spawn inside the foot's actual
 needs walking, which upstream trains for 150-300M steps on its own, so it expects a locomotion
 policy as a warm start rather than learning to walk from scratch.
 
+## Results so far
+
+**Football, kick stage.** 16M steps on one T4 (about 25 minutes), measured over 128 clean
+deterministic episodes with `scripts/evaluate_policy.py`:
+
+| metric | untrained | trained |
+|---|---|---|
+| return | −2.0 | +88.8 |
+| ball touches per episode | 0.19 | 4.78 |
+| falls | 87.5% | 10.2% |
+| ball travel along commanded heading | — | 1.11 m |
+| ball travel perpendicular | — | 0.43 m |
+
+The along-versus-perpendicular ratio is the one that matters: the duck aims rather than just poking
+the ball. The exported ONNX policy matches the JAX policy to 4e-07 on real observations, so it runs
+through the same onnxruntime path the robot uses onboard.
+
+Worth knowing if you retune: contact is currently worth about +30 per episode against +3.9 for kick
+speed, so the policy is paid far more for touching the ball than for striking it well. It aims
+anyway, but rebalancing those two should give cleaner, harder kicks.
+
+**Backflip.** Not yet trained. The physics question is settled (see above): the robot needs a 19 cm
+jump and cannot get there on its identified servos, and `T6 kp3 damp0.3 arm0.2` with a 40 rad/s rate
+limit reaches 23.8 cm with no numerical divergence, which is the config to train it with.
+
 ## Measure
 
 ```bash
