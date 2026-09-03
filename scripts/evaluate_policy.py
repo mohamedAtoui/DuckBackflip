@@ -1,9 +1,12 @@
 """Measure what a trained policy actually achieves, over many episodes, at a given actuator config.
 
-Training's own ``eval/episode_trick/success`` is a useful signal but it is measured with observation
-noise and domain randomization on. This script runs clean, deterministic, vectorised episodes and
-reports success rate with a binomial confidence interval, so a claim like "lands 9 out of 10" has a
-number behind it.
+Works for both tasks: it discovers the episode-summary metrics the environment publishes
+(``trick/*`` for the backflip, ``ball/*`` and ``robot/*`` for football) rather than assuming them.
+
+Training's own eval metrics are a useful signal but are measured with observation noise and domain
+randomization on. This script runs clean, deterministic, vectorised episodes and reports rate-style
+metrics with a binomial confidence interval, so a claim like "lands 9 out of 10" has a number
+behind it.
 
     # how good is this policy, on the model it trained on?
     uv run python scripts/evaluate_policy.py --checkpoint checkpoints/bf_ramp --episodes 256
@@ -32,15 +35,15 @@ import numpy as np
 
 from playground.common import checkpoint_utils
 
-# Tightening ladder: from the relaxed feasibility config toward the identified servos.
-# force/kp/damping/armature scales, plus the target rate limit (0 = off, 5.24 = identified).
+# Tightening ladder: from the validated relaxed config toward the identified servos.
+# Rotor inertia stays at or above 0.2 of identified throughout: below that the torque-to-inertia
+# ratio reaches roughly 160x the real servo and MJX diverges rather than jumps (see PLAN.md).
 LADDER: List[Tuple[str, Dict[str, float]]] = [
-    ("relaxed (training)", dict(force_scale=8.0, kp_scale=5.0, damping_scale=0.15, armature_scale=0.05, rate=0.0)),
-    ("armature x0.1", dict(force_scale=8.0, kp_scale=5.0, damping_scale=0.15, armature_scale=0.10, rate=0.0)),
-    ("torque x6, arm x0.1", dict(force_scale=6.0, kp_scale=4.0, damping_scale=0.20, armature_scale=0.10, rate=0.0)),
-    ("torque x4, arm x0.2", dict(force_scale=4.0, kp_scale=3.0, damping_scale=0.30, armature_scale=0.20, rate=0.0)),
-    ("torque x3, arm x0.3", dict(force_scale=3.0, kp_scale=2.0, damping_scale=0.50, armature_scale=0.30, rate=0.0)),
-    ("torque x2, arm x0.5", dict(force_scale=2.0, kp_scale=1.5, damping_scale=0.70, armature_scale=0.50, rate=0.0)),
+    ("T6  arm0.2 (training)", dict(force_scale=6.0, kp_scale=3.0, damping_scale=0.30, armature_scale=0.20, rate=40.0)),
+    ("T5  arm0.25", dict(force_scale=5.0, kp_scale=3.0, damping_scale=0.35, armature_scale=0.25, rate=40.0)),
+    ("T4  arm0.3", dict(force_scale=4.0, kp_scale=3.0, damping_scale=0.40, armature_scale=0.30, rate=30.0)),
+    ("T3  arm0.4", dict(force_scale=3.0, kp_scale=2.0, damping_scale=0.50, armature_scale=0.40, rate=25.0)),
+    ("T2  arm0.6", dict(force_scale=2.0, kp_scale=1.5, damping_scale=0.70, armature_scale=0.60, rate=15.0)),
     ("identified, no rate limit", dict(force_scale=1.0, kp_scale=1.0, damping_scale=1.0, armature_scale=1.0, rate=0.0)),
     ("identified + rate limit", dict(force_scale=1.0, kp_scale=1.0, damping_scale=1.0, armature_scale=1.0, rate=5.24)),
 ]
@@ -68,9 +71,11 @@ def evaluate(env, policy, episodes: int, seed: int = 0, noise: bool = False) -> 
     state = reset(jax.random.split(k_reset, episodes))
 
     n_steps = int(env._config.episode_length)
-    keys = ("trick/success", "trick/peak_rot", "trick/flight_time", "trick/max_height", "trick/crash")
-    # The env writes an episode summary into metrics on the terminal step and zeroes it otherwise,
-    # so a max over the episode picks up that summary for every environment.
+    # Episode-summary metrics are namespaced by task ("trick/" for the backflip, "ball/" and
+    # "robot/" for football), so the set is discovered rather than hard-coded.
+    keys = tuple(k for k in state.metrics if k.split("/")[0] in ("trick", "ball", "robot"))
+    # The env writes its summary into metrics on the terminal step and zeroes it otherwise, so a
+    # max over the episode picks up that summary for every environment.
     acc = {k: jp.zeros(episodes) for k in keys}
     ever_done = jp.zeros(episodes, dtype=bool)
     returns = jp.zeros(episodes)
@@ -84,21 +89,22 @@ def evaluate(env, policy, episodes: int, seed: int = 0, noise: bool = False) -> 
             acc[k] = jp.maximum(acc[k], state.metrics[k] * live)
         ever_done = ever_done | (state.done > 0)
 
-    success = np.asarray(acc["trick/success"]) > 0.5
-    crash = np.asarray(acc["trick/crash"]) > 0.5
-    lo, hi = wilson_interval(int(success.sum()), episodes)
-    return {
-        "episodes": episodes,
-        "success_rate": float(success.mean()),
-        "success_lo": lo,
-        "success_hi": hi,
-        "crash_rate": float(crash.mean()),
-        "peak_rot_deg": float(np.degrees(np.asarray(acc["trick/peak_rot"])).mean()),
-        "peak_rot_deg_best": float(np.degrees(np.asarray(acc["trick/peak_rot"])).max()),
-        "flight_time": float(np.asarray(acc["trick/flight_time"]).mean()),
-        "max_height": float(np.asarray(acc["trick/max_height"]).mean()),
-        "return": float(np.asarray(returns).mean()),
-    }
+    out: Dict[str, float] = {"episodes": episodes, "return": float(np.asarray(returns).mean())}
+    for k in keys:
+        v = np.asarray(acc[k])
+        out[f"{k}.mean"] = float(v.mean())
+        out[f"{k}.max"] = float(v.max())
+    # A rate-style metric (success, crash, fell) gets a proper binomial interval.
+    for k in keys:
+        name = k.split("/")[-1]
+        if name in ("success", "crash", "fell"):
+            hits = int((np.asarray(acc[k]) > 0.5).sum())
+            lo, hi = wilson_interval(hits, episodes)
+            out[f"{name}_rate"], out[f"{name}_lo"], out[f"{name}_hi"] = hits / episodes, lo, hi
+    if "trick/peak_rot.mean" in out:
+        out["peak_rot_deg"] = float(np.degrees(np.asarray(acc["trick/peak_rot"])).mean())
+        out["peak_rot_deg_best"] = float(np.degrees(np.asarray(acc["trick/peak_rot"])).max())
+    return out
 
 
 def build_env(meta: dict, overrides: dict, noise: bool):
@@ -137,7 +143,6 @@ def main() -> None:
     ]
 
     results = {}
-    print(f"\n{'setting':28s} {'success':>18s} {'crash':>7s} {'peak rot':>10s} {'best':>7s} {'flight':>7s} {'jump':>7s}")
     for name, ov in settings:
         overrides = {**base_overrides, **ov}
         env = build_env(meta, overrides, args.noise)
@@ -145,12 +150,19 @@ def main() -> None:
         policy = checkpoint_utils.make_policy(ppo_params, params, env.observation_size, env.action_size)
         r = evaluate(env, policy, args.episodes, args.seed, args.noise)
         results[name] = {**r, "overrides": overrides}
-        print(f"{name:28s} {r['success_rate']*100:6.1f}% [{r['success_lo']*100:4.1f},{r['success_hi']*100:5.1f}] "
-              f"{r['crash_rate']*100:6.1f}% {r['peak_rot_deg']:9.0f}d {r['peak_rot_deg_best']:6.0f}d "
-              f"{r['flight_time']:6.2f}s {r['max_height']:6.3f}m", flush=True)
+        head = f"{name:28s} return {r['return']:+8.2f}"
+        if "success_rate" in r:
+            head += (f"  success {r['success_rate']*100:5.1f}% "
+                     f"[{r['success_lo']*100:.0f},{r['success_hi']*100:.0f}]")
+        if "peak_rot_deg" in r:
+            head += f"  rot {r['peak_rot_deg']:4.0f}d (best {r['peak_rot_deg_best']:4.0f}d)"
+        print(head, flush=True)
+        detail = {k[:-5]: v for k, v in r.items() if k.endswith(".mean") and abs(v) > 1e-9}
+        if detail:
+            print("      " + "  ".join(f"{k.split('/')[-1]}={v:.3g}" for k, v in sorted(detail.items())), flush=True)
 
     if args.ladder:
-        passing = [n for n, r in results.items() if r["success_rate"] >= 0.5]
+        passing = [n for n, r in results.items() if r.get("success_rate", 0.0) >= 0.5]
         print(f"\nLands at least half the time at: {passing[-1] if passing else 'no setting on the ladder'}")
     if args.json_out:
         with open(args.json_out, "w") as f:
