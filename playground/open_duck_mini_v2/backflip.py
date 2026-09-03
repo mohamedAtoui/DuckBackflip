@@ -52,6 +52,8 @@ def default_config() -> config_dict.ConfigDict:
         action_scale_per_joint=True,
         dof_vel_scale=0.05,
         soft_joint_pos_limit_factor=0.95,
+        solver_iterations=4,  # upstream ships 1; landing impulses need a better-solved contact
+        solver_ls_iterations=8,
         max_motor_velocity=0.0,  # rad/s target rate limit, 0 = off. Identified servo: 5.24.
         actuator=config_dict.create(
             kp_scale=1.0,
@@ -110,8 +112,8 @@ def default_config() -> config_dict.ConfigDict:
                 air_height=6.0,
                 rotation=15.0,  # progress toward the rotation target (flight only)
                 rotation_regress=-3.0,  # moving away from the target / overshoot
-                land_upright=6.0,
-                hold_pose=3.0,
+                land_upright=20.0,
+                hold_pose=10.0,
                 success=30.0,  # one-time bonus (total, not per step)
                 off_axis=-0.2,
                 drift=-0.5,
@@ -348,7 +350,7 @@ class Backflip(duck_base.DuckEnvBase):
             "crash": crash / self.dt,
         }
         total = self.scale_rewards(rewards, state.metrics)
-        reward = jp.clip(total * self.dt, -100.0, 100.0)
+        reward = jp.clip(jp.nan_to_num(total * self.dt), -100.0, 100.0)
 
         # --- episode end + curriculum
         episode_over = done | (step + 1 >= cfg.episode_length)

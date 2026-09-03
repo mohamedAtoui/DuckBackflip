@@ -11,7 +11,11 @@ The upstream `joystick` and `standing` tasks are untouched. Part B (football) is
 | Actuators | 14 position servos, kp 13.4, torque 3.23 N·m, joint damping 0.56 | Damping vs torque cap gives ~5.8 rad/s joint speed |
 | Leg | thigh + shank 7.9 cm each, knee limit ±1.57 rad | Only ~4.6 cm of leg extension stroke |
 | Identified hop | ~1 cm (see `scripts/feasibility_jump.py`) | A flip needs relaxed limits first, then tighten |
+| Real limiter | servo armature 0.027 kg·m², ~30x the link inertia | Cutting armature, not raising torque, is what buys jump height |
 | Flip requirement | flight T → pitch rate 2π/T; 0.4 s → 15.7 rad/s | Needs ~20 cm of jump height |
+| Open-loop flip | 395° reached through the env's own action interface | A full flip is feasible at relaxed limits; RL has a real target |
+| Action mapping | home pose is crouched (knee 1.37 rad) | A scalar action_scale cannot reach extension: per-joint scaling required |
+| Solver | upstream ships iterations=1, ls_iterations=5 | Landing impulses need 4/8 or contacts diverge to NaN |
 | Collision geoms | only the two TPU soles + floor | Head/torso primitives added for terminations |
 | Backflip direction | rotation about the body −y axis | Tracked as `rot = −∫ gyro_y dt` |
 | Floor geom id | 46 (upstream randomizer hard-codes 0) | New randomizer looks geoms up by name |
@@ -20,7 +24,9 @@ The upstream `joystick` and `standing` tasks are untouched. Part B (football) is
 ## Feasibility ladder
 
 0. `scripts/feasibility_jump.py`: open-loop crouch/extend/tuck in plain MuJoCo, sweeping actuator scales.
-   Picks the smallest relaxation that gives ≥ 0.35 s of flight and enough pitch rate.
+   Picks the smallest relaxation that gives ≥ 0.35 s of flight and enough pitch rate. A second probe
+   drives the same motion through the env's action interface and reached 395° of rotation, which is
+   what makes the RL problem worth running: the physics allows a full flip at relaxed limits.
 1. CPU pipeline check (`scripts/test_onnx_export.py`, zero-policy render, tiny PPO run, resume, render), then a
    Modal smoke run (2M steps, 1024 envs, T4).
 2. Relaxed-limit RL run on Modal (~100–200M steps), curriculum from hop to full flip.

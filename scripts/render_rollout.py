@@ -30,14 +30,43 @@ import numpy as np  # noqa: E402
 from playground.common import checkpoint_utils, render, rollout  # noqa: E402
 
 
-def build_env(env_name: str, task: str, overrides: dict):
+def env_overrides_from_meta(meta: dict) -> dict:
+    """Recover the env config a checkpoint was trained with (actuator scales above all).
+
+    Rendering with different actuator scales than training silently shows a policy driving a robot
+    it never saw, so the checkpoint's own config wins over defaults and CLI overrides fill in.
+    """
+    if not meta or "env_config" not in meta:
+        return {}
+
+    def flatten(d: dict, prefix: str = "") -> dict:
+        out = {}
+        for k, v in d.items():
+            key = f"{prefix}{k}"
+            if isinstance(v, dict):
+                out.update(flatten(v, f"{key}."))
+            else:
+                out[key] = v
+        return out
+
+    return flatten(meta["env_config"])
+
+
+def build_env(env_name: str, task: str, overrides: dict, meta: dict | None = None):
+    from ml_collections import config_dict  # noqa: F401  (used by the level-count logic below)
+
     from playground.open_duck_mini_v2 import runner as duck_runner
 
     module, env_cls = duck_runner.AVAILABLE_ENVS[env_name]()
     cfg = module.default_config()
-    ov = dict(overrides)
+    ov = env_overrides_from_meta(meta or {})
+    ov.update(overrides)
     if env_name == "backflip":
-        ov.setdefault("curriculum.start_level", int(cfg.curriculum.num_levels) - 1)
+        cur = config_dict.ConfigDict(ov) if False else cfg.curriculum
+        fractions = ov.get("curriculum.rotation_fractions", list(cur.rotation_fractions))
+        mode = ov.get("curriculum.mode", cur.mode)
+        n = int(ov.get("curriculum.num_levels", cur.num_levels)) if mode == "assist" else len(fractions)
+        ov.setdefault("curriculum.start_level", n - 1)
         ov.setdefault("curriculum.adaptive", False)
     if env_name == "football":
         ov.setdefault("curriculum.adaptive", False)
@@ -78,7 +107,11 @@ def main() -> None:
         print(f"[render] loaded checkpoint step {meta.get('step')} env={meta.get('env')} task={meta.get('task')}")
     env_name = args.env or (meta or {}).get("env") or "backflip"
     task = args.task or (meta or {}).get("task") or "flat_terrain"
-    env = build_env(env_name, task, overrides)
+    env = build_env(env_name, task, overrides, meta)
+    act = env._config.get("actuator", None)
+    if act is not None:
+        print(f"[render] actuator scales: kp x{act.kp_scale} force x{act.force_scale} "
+              f"damping x{act.damping_scale} armature x{act.armature_scale}")
 
     if args.zero_policy or params is None and args.random_policy is False and args.checkpoint is None:
         policy = rollout.zero_policy(env.action_size)

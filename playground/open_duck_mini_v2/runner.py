@@ -34,10 +34,10 @@ AVAILABLE_ENVS: Dict[str, Callable[[], Any]] = {
 def eval_overrides_for(env_name: str, env_config) -> Dict[str, Any]:
     """Evaluation env pins the hardest curriculum level so eval metrics mean 'the real trick'."""
     if env_name == "backflip":
-        return {
-            "curriculum.start_level": int(env_config.curriculum.num_levels) - 1,
-            "curriculum.adaptive": False,
-        }
+        cur = env_config.curriculum
+        # In rotation mode the level count comes from the target list, not num_levels.
+        n = int(cur.num_levels) if cur.mode == "assist" else len(list(cur.rotation_fractions))
+        return {"curriculum.start_level": n - 1, "curriculum.adaptive": False}
     if env_name == "football":
         return {"curriculum.adaptive": False, "curriculum.start_level": int(env_config.curriculum.num_levels) - 1}
     return {}

@@ -62,6 +62,13 @@ class DuckEnvBase(odm_base.OpenDuckMiniV2Env):
             epath.Path(xml_path).read_text(), assets=self._model_assets
         )
         self._mj_model.opt.timestep = self.sim_dt
+        # The upstream robot XML ships solver iterations=1 / ls_iterations=5, tuned for cheap
+        # walking rollouts. Acrobatics generate much larger contact impulses at touchdown, where
+        # an under-solved contact can diverge into NaN, so these are configurable per task.
+        if "solver_iterations" in self._config:
+            self._mj_model.opt.iterations = int(self._config.solver_iterations)
+        if "solver_ls_iterations" in self._config:
+            self._mj_model.opt.ls_iterations = int(self._config.solver_ls_iterations)
         self._mj_model.vis.global_.offwidth = 1920
         self._mj_model.vis.global_.offheight = 1080
 
@@ -242,12 +249,16 @@ class DuckEnvBase(odm_base.OpenDuckMiniV2Env):
         return metrics
 
     def scale_rewards(self, rewards: Dict[str, jax.Array], metrics: Dict[str, jax.Array]) -> jax.Array:
+        """Sum scaled reward terms and record them. Every term is NaN-guarded: a single diverging
+        environment would otherwise turn the whole batch's mean reward into NaN."""
         scales = self._config.reward_config.scales
         total = jp.zeros(())
         for k, v in rewards.items():
             s = float(scales[k])
             if s == 0.0:
                 continue
+            v = jp.nan_to_num(v, nan=0.0, posinf=0.0, neginf=0.0)
+            rewards[k] = v
             total = total + s * v
             if s > 0:
                 metrics[f"reward/{k}"] = s * v
