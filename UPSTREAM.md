@@ -17,3 +17,11 @@ Added: `xml_utils.py`, `duck_base.py`, `randomize_ext.py`, `backflip.py`, `xmls/
 
 Dependency changes: TensorFlow / tf2onnx dropped (no Intel-Mac wheels, 700 MB, only used for ONNX export);
 `jax[cuda12]` is an optional `cuda` extra so the lock also installs on macOS for CPU smoke tests.
+
+## Behaviour changes worth knowing about
+
+The upstream robot XML sets `<option iterations="1" ls_iterations="5">`, which is a deliberate
+speed/accuracy trade for walking rollouts. It is not safe for acrobatics: at that setting a scripted
+jump with strong actuators reported 2.77 m of height, and the same motion reaches 0.31 m once the
+solver is allowed 4/8 iterations. The backflip task therefore overrides solver iterations (see
+`solver_iterations` in its config) rather than trusting the walking defaults.

@@ -13,7 +13,9 @@ The upstream `joystick` and `standing` tasks are untouched. Part B (football) is
 | Identified hop | ~1 cm (see `scripts/feasibility_jump.py`) | A flip needs relaxed limits first, then tighten |
 | Real limiter | servo armature 0.027 kg·m², ~30x the link inertia | Cutting armature, not raising torque, is what buys jump height |
 | Flip requirement | flight T → pitch rate 2π/T; 0.4 s → 15.7 rad/s | Needs ~20 cm of jump height |
-| Open-loop flip | 395° reached through the env's own action interface | A full flip is feasible at relaxed limits; RL has a real target |
+| Solver artifact | at iterations=1 a strong config "jumped" 2.77 m | Upstream solver settings hand out free contact impulse; unusable for acrobatics |
+| Honest jump | T8/kp5/damp0.15/arm0.05 at 4/8: 23 cm, 0.40 s flight, converged vs 10/20 | The training config: enough airtime for a 2π rotation |
+| Rotation budget | peak pitch rate 46 rad/s vs 15.7 rad/s needed for 2π in 0.40 s | Angular momentum is abundant; open-loop 245° is a limit of hand-scripted timing, not physics |
 | Action mapping | home pose is crouched (knee 1.37 rad) | A scalar action_scale cannot reach extension: per-joint scaling required |
 | Solver | upstream ships iterations=1, ls_iterations=5 | Landing impulses need 4/8 or contacts diverge to NaN |
 | Collision geoms | only the two TPU soles + floor | Head/torso primitives added for terminations |
