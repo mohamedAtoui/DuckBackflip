@@ -16,6 +16,18 @@ uv sync --extra cuda --extra rscope # Linux + NVIDIA GPU
 
 Python 3.11/3.12. The lock pins jax 0.4.38, mujoco 3.10, playground 0.0.5, brax 0.12.5 on every platform.
 
+## Physics first
+
+Two things about this robot decide everything else, both measured rather than assumed:
+
+- **The servo's reflected rotor inertia is the limiter, not its torque.** `armature` is 0.027 kg·m²,
+  around thirty times the leg link inertia, so the legs cannot be flicked out fast enough to leave the
+  ground: with identified values the duck hops about a centimetre. Cutting armature is what buys height.
+- **The upstream solver settings are not safe for acrobatics.** The robot MJCF ships
+  `iterations="1" ls_iterations="5"`, a sensible speed trade for walking. At that setting a scripted
+  jump with strong servos "reaches" 2.77 m; the same motion reaches 0.31 m at 4/8 iterations.
+  Under-solved contacts hand out impulse the robot never earned, so this task overrides the solver.
+
 ## Feasibility first
 
 ```bash
@@ -64,6 +76,19 @@ scripts/rscope_pull.sh   # rscope viewer on the rollouts dumped by a Modal run
 
 `colab/train_duck.ipynb` does the same on a free Colab T4 with checkpoints on Google Drive.
 
+## Measure
+
+```bash
+uv run python scripts/evaluate_policy.py --checkpoint checkpoints/bf_ramp --episodes 256
+uv run python scripts/evaluate_policy.py --checkpoint checkpoints/bf_ramp --ladder
+```
+
+Clean deterministic episodes (training's own eval runs with noise and randomization on), reporting
+success rate with a Wilson confidence interval plus crash rate, peak rotation, flight time and jump
+height. `--ladder` replays the same policy against progressively more realistic servos, from the
+relaxed feasibility config to the identified values with the 5.24 rad/s target rate limit, which is
+how the "tightest setting that still lands" claim gets a number behind it.
+
 ## Render
 
 ```bash
@@ -93,6 +118,7 @@ playground/open_duck_mini_v2/
     xml_utils.py         in-memory collision primitives + contact bitmasks
     randomize_ext.py     name-based domain randomization
     xmls/scene_backflip.xml
-scripts/                 feasibility_jump.py render_rollout.py test_onnx_export.py smoke_test.sh rscope_pull.sh
+scripts/                 feasibility_jump.py evaluate_policy.py render_rollout.py
+                         test_onnx_export.py smoke_test.sh rscope_pull.sh
 modal/train_modal.py     colab/train_duck.ipynb
 ```
