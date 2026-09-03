@@ -78,6 +78,7 @@ def default_config() -> config_dict.ConfigDict:
         ball_spawn_speed=0.0,  # m/s of random initial ball velocity
         headstall_spawn_z=[0.02, 0.06],  # height above the top of the head to drop the ball from
         juggle_spawn_z=[0.18, 0.26],
+        juggle_spawn_forward=0.075,  # m ahead of the foot centre, clear of the trunk and thighs
         reach_radius=0.55,  # ball beyond this for too long ends the episode
         lost_ball_steps=60,
         juggle_min_height=0.08,  # ball must rise above this for a touch to count as a keep-up
@@ -165,7 +166,14 @@ class Football(duck_base.DuckEnvBase):
         _mj.mj_resetDataKeyframe(m, _d, 0)
         _mj.mj_forward(m, _d)
         self._head_home_pos = np.array(_d.site_xpos[self._head_site_id])
-        self._head_top_z = float(self._head_home_pos[2] + m.geom_size[self._head_geom_id][0] * 0.5)
+        # Top of the head *collision sphere*, plus the ball's radius, so a dropped ball starts
+        # resting above the head rather than inside it. The head site sits elsewhere on the head,
+        # so deriving this from the site put the ball 1.2 cm inside the sphere.
+        head_geom_pos = np.array(_d.geom_xpos[self._head_geom_id])
+        self._head_sphere_top = float(head_geom_pos[2] + m.geom_size[self._head_geom_id][0])
+        self._head_home_pos = np.array([head_geom_pos[0], head_geom_pos[1], self._head_home_pos[2]])
+        # Home world positions of the foot boxes, used to drop the ball onto a foot for keep-ups.
+        self._foot_home_pos = np.array([_d.geom_xpos[g] for g in self._foot_box_ids])
         self.domain_randomizer = randomize_ext.make_randomizer(m, ball_geom="ball")
 
     # ------------------------------------------------------------------ ball helpers
@@ -229,11 +237,23 @@ class Football(duck_base.DuckEnvBase):
         by = jax.random.uniform(k_y, minval=cfg.ball_spawn_y[0], maxval=cfg.ball_spawn_y[1])
         if self.stage == "headstall":
             # Drop it just above the head, with a small offset so the policy has to correct.
-            lo = self._head_top_z + cfg.headstall_spawn_z[0]
-            hi = self._head_top_z + cfg.headstall_spawn_z[1]
+            lo = self._head_sphere_top + self._ball_radius + cfg.headstall_spawn_z[0]
+            hi = self._head_sphere_top + self._ball_radius + cfg.headstall_spawn_z[1]
             bx = float(self._head_home_pos[0]) + bx * 0.08
             by = float(self._head_home_pos[1]) + by * 0.25
         elif self.stage == "juggle":
+            # Drop it onto a foot, not in front of the robot. Spawning it forward (where the kick
+            # stage wants it) means it lands before a foot can get under it, so a keep-up is
+            # impossible from the very first contact.
+            rng, k_foot = jax.random.split(rng)
+            foot = jax.random.bernoulli(k_foot).astype(jp.float32)
+            fx = self._foot_home_pos[0][0] * (1 - foot) + self._foot_home_pos[1][0] * foot
+            fy = self._foot_home_pos[0][1] * (1 - foot) + self._foot_home_pos[1][1] * foot
+            # Above the front of the foot, not its centre: the foot centre sits directly under the
+            # trunk and thigh capsules, and a ball spawned there starts interpenetrating and is
+            # ejected by the solver (it "launched" 4.7 m in testing, with no foot contact at all).
+            bx = fx + cfg.juggle_spawn_forward + (bx - 0.09) * 0.3
+            by = fy + by * 0.2
             lo, hi = cfg.juggle_spawn_z
         else:
             lo, hi = cfg.ball_spawn_z
