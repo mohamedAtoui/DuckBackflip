@@ -18,7 +18,14 @@ Python 3.11/3.12. The lock pins jax 0.4.38, mujoco 3.10, playground 0.0.5, brax 
 
 ## Physics first
 
-Two things about this robot decide everything else, both measured rather than assumed:
+Three things about this robot decide everything else, all measured rather than assumed:
+
+- **It cannot tuck, so a backflip is a very demanding jump.** `scripts/flip_budget.py` works the
+  angular-momentum budget from the model's own inertia. The best pitch-inertia reduction its joints
+  allow is 11%, against the 60-70% a human gets, because short legs and a heavy trunk and head keep
+  the mass far from the centre. A full turn therefore needs a **19 cm jump, 45% of its own height**,
+  leaping backward rather than straight up (40 cm if launching straight up off the foot alone).
+
 
 - **The servo's reflected rotor inertia is the limiter, not its torque.** `armature` is 0.027 kg·m²,
   around thirty times the leg link inertia, so the legs cannot be flicked out fast enough to leave the
@@ -78,6 +85,38 @@ scripts/rscope_pull.sh   # rscope viewer on the rollouts dumped by a Modal run
 
 `colab/train_duck.ipynb` does the same on a free Colab T4 with checkpoints on Google Drive.
 
+## Football freestyle
+
+```bash
+uv run python playground/open_duck_mini_v2/runner.py --env football --task kick \
+    --output_dir checkpoints/fb_kick --num_timesteps 60000000 --num_envs 4096 --discounting 0.98
+```
+
+Stages, chosen with `--task`, all sharing observation and action shapes so each can warm-start from
+the previous one with `--restore_checkpoint_path`:
+
+| stage | goal |
+|---|---|
+| `touch` | reach out and make contact with the ball using a foot |
+| `kick` | strike the ball so it travels along a commanded heading |
+| `juggle` | keep-ups: repeated foot contacts that keep the ball off the ground |
+| `headstall` | balance the ball on the head |
+| `dribble` | move the ball along a heading while keeping it in reach |
+
+The ball is a 3 cm, 45 g sphere, a size-5 football scaled to a 42 cm robot, with springy contact and
+rolling friction. Contact bitmasks let it strike the foot boxes, shins, head and trunk but never the
+sole meshes, so the robot's own ground contacts are untouched by adding it. Ball mass, friction and
+bounciness are randomized per environment, as is its spawn position.
+
+Two things are worth knowing before changing this task. Ball contacts last less than one control
+step, so they are detected at physics sub-step resolution; checking only at the end of a control
+step misses almost every hit. And the ball has to spawn inside the foot's actual reach, which is
+12.5 cm forward of the base at full hip swing while standing.
+
+`touch`, `kick`, `juggle` and `headstall` are performed from a standing base. `dribble` genuinely
+needs walking, which upstream trains for 150-300M steps on its own, so it expects a locomotion
+policy as a warm start rather than learning to walk from scratch.
+
 ## Measure
 
 ```bash
@@ -114,14 +153,17 @@ uv run python scripts/test_onnx_export.py # exporter vs Brax, 1e-5
 ## Layout
 
 ```
-playground/common/       runner.py, checkpoint_utils.py, export_onnx_np.py, rollout.py, render.py
+playground/common/       runner.py, checkpoint_utils.py, export_onnx_np.py, rollout.py,
+                         render.py, centroidal.py
 playground/open_duck_mini_v2/
     backflip.py          the task (rewards, curriculum, terminations)
     duck_base.py         shared env base: patched assets, actuator scaling, sub-step recording
     xml_utils.py         in-memory collision primitives + contact bitmasks
     randomize_ext.py     name-based domain randomization
-    xmls/scene_backflip.xml
-scripts/                 feasibility_jump.py evaluate_policy.py render_rollout.py
-                         test_onnx_export.py smoke_test.sh rscope_pull.sh
+    football.py          ball skills: touch, kick, keep-ups, head stall, dribble
+    xmls/scene_backflip.xml  xmls/scene_football.xml
+scripts/                 flip_budget.py feasibility_jump.py evaluate_policy.py
+                         render_rollout.py test_centroidal.py test_onnx_export.py
+                         smoke_test.sh rscope_pull.sh
 modal/train_modal.py     colab/train_duck.ipynb
 ```
