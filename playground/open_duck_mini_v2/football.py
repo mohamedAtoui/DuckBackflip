@@ -115,7 +115,7 @@ def default_config() -> config_dict.ConfigDict:
                 juggle=40.0,  # one-time, each successful keep-up
                 headstall=8.0,  # ball resting on the head
                 dribble=4.0,  # ball progress along the heading, staying in reach
-                ball_floor=-3.0,  # one-time, ball touching down when it should not
+                ball_floor=-15.0,  # one-time; must outweigh what re-kicking off the floor pays
                 posture=-0.5,
                 torques=-2.0e-4,
                 action_rate=-0.03,
@@ -263,6 +263,7 @@ class Football(duck_base.DuckEnvBase):
             "action_history": jp.zeros(self._config.noise_config.action_max_delay * nu),
             "imu_history": jp.zeros(self._config.noise_config.imu_max_delay * 3),
             "prev_foot_contact": jp.zeros(2, dtype=bool),
+            "prev_ball_floor": jp.array(False),
             "ball_touches": jp.zeros(()),
             "juggles": jp.zeros(()),
             "best_juggles": jp.zeros(()),
@@ -346,6 +347,11 @@ class Football(duck_base.DuckEnvBase):
         airborne = ball_height > cfg.juggle_min_height
         # a keep-up: a fresh foot touch while the ball is up, having not yet landed
         juggle = new_touch & airborne
+        # The ball resting on the ground is a persistent contact, so the drop penalty has to fire on
+        # the rising edge only. Gating a one-time (divided by dt) term on a persistent state charged
+        # it every single step the ball lay still, which swamped everything else.
+        ball_landed = on_floor & ~info["prev_ball_floor"]
+        info["prev_ball_floor"] = on_floor
         info["juggles"] = jp.where(on_floor, 0.0, info["juggles"] + juggle)
         info["best_juggles"] = jp.maximum(info["best_juggles"], info["juggles"])
         info["best_ball_height"] = jp.maximum(info["best_ball_height"], ball_height)
@@ -378,7 +384,7 @@ class Football(duck_base.DuckEnvBase):
         obs = self._get_obs(data, info)
         rewards = self._rewards(
             data, action, info, up, height, ball_height, foot_dist, new_touch, juggle,
-            ball_speed_along, stalling, stall_offset, on_floor, feet_ground, fallen, airborne,
+            ball_speed_along, stalling, stall_offset, ball_landed, feet_ground, fallen, airborne,
             leg_contact, head_contact,
         )
         total = self.scale_rewards(rewards, state.metrics)
@@ -405,7 +411,7 @@ class Football(duck_base.DuckEnvBase):
 
     # ------------------------------------------------------------------ rewards
     def _rewards(self, data, action, info, up, height, ball_height, foot_dist, new_touch, juggle,
-                 ball_speed_along, stalling, stall_offset, on_floor, feet_ground, fallen, airborne,
+                 ball_speed_along, stalling, stall_offset, ball_landed, feet_ground, fallen, airborne,
                  leg_contact, head_contact) -> Dict[str, jax.Array]:
         cfg = self._config.reward_config
         stage = self.stage
@@ -436,7 +442,7 @@ class Football(duck_base.DuckEnvBase):
             "headstall": want_stall * stalling * jp.exp(-jp.square(stall_offset) / 0.01),
             "dribble": want_dribble * jp.clip(ball_speed_along, 0.0, cfg.speed_cap)
             * jp.exp(-jp.square(foot_dist) / 0.09),
-            "ball_floor": want_floor_penalty * on_floor / self.dt,
+            "ball_floor": want_floor_penalty * ball_landed / self.dt,
             "posture": pose_err,
             "torques": cost_torques(data.actuator_force),
             "action_rate": cost_action_rate(action, info["last_act"]),
