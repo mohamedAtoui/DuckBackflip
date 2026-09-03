@@ -4,9 +4,21 @@ Episode timeline (control rate 50 Hz, 5 s episodes):
 
     settle (stand still) -> "go" signal -> crouch + launch -> flight -> touchdown -> hold standing
 
-Rewards are phased on the robot's own state (foot contacts, cumulative pitch rotation), not on a
-fixed clock, so the policy decides when to launch. The cumulative *backward* pitch rotation is
-``rot = -∫ gyro_y dt`` (rotation about the body -y axis moves the head backwards).
+Rewards are phased on the robot's own state (foot contacts, cumulative rotation), not on a fixed
+clock, so the policy decides when to launch.
+
+Rotation is measured on the **whole body**, not the base link: ``rot = -∫ w_com_y dt`` where
+``w_com = I_com^-1 L_com`` is the centroidal angular velocity (see
+:mod:`playground.common.centroidal`). Rewarding the base gyro instead has a documented degenerate
+solution -- the robot flails its limbs against its base, spinning the base while the internal
+momenta cancel, so it never actually rotates or takes off (arXiv:2505.12222). With a 0.41 kg head on
+a 2.11 kg robot, this one could do exactly that. Dividing momentum by inertia also means the reward
+rises when the robot tucks, which is the mid-air behaviour a flip needs.
+
+In flight ``L_com`` is conserved, so rotation reward can only be earned by launching well and
+tucking; it cannot be farmed. Once the rotation target is nearly reached the rate reward switches
+off and a spin-down penalty on ``||L_com||`` takes over, so the robot arrives at touchdown without
+residual spin.
 
 Curriculum (per environment, stored in ``state.info`` so it survives auto-resets):
 
@@ -33,6 +45,7 @@ from ml_collections import config_dict
 from mujoco import mjx
 from mujoco_playground._src import mjx_env
 
+from playground.common.centroidal import centroidal_angular_velocity
 from playground.common.rewards import cost_action_rate, cost_joint_pos_limits, cost_torques
 from playground.open_duck_mini_v2 import constants, duck_base, randomize_ext
 
@@ -54,6 +67,9 @@ def default_config() -> config_dict.ConfigDict:
         soft_joint_pos_limit_factor=0.95,
         solver_iterations=4,  # upstream ships 1; landing impulses need a better-solved contact
         solver_ls_iterations=8,
+        integrator="implicitfast",  # upstream leaves Euler, which is unstable for stiff servos
+        impratio=10.0,  # resolve landing friction rather than letting the feet slide
+        friction_cone="pyramidal",
         max_motor_velocity=0.0,  # rad/s target rate limit, 0 = off. Identified servo: 5.24.
         actuator=config_dict.create(
             kp_scale=1.0,
@@ -110,8 +126,9 @@ def default_config() -> config_dict.ConfigDict:
                 settle=1.0,
                 launch_vel=2.0,
                 air_height=6.0,
-                rotation=15.0,  # progress toward the rotation target (flight only)
-                rotation_regress=-3.0,  # moving away from the target / overshoot
+                rotation_rate=3.0,  # centroidal pitch rate while the target is still ahead
+                spin_down=-1.5,  # residual centroidal angular momentum once the target is reached
+                touchdown_spin=-2.0,  # one-time penalty for spinning at the moment of touchdown
                 land_upright=20.0,
                 hold_pose=10.0,
                 success=30.0,  # one-time bonus (total, not per step)
@@ -123,6 +140,8 @@ def default_config() -> config_dict.ConfigDict:
                 crash=-5.0,  # one-time penalty on head / trunk contact or tipping over
             ),
             hold_pose_sigma=1.0,
+            rot_stop_margin=0.9,  # rad before the target at which spin-down takes over from rate
+            rate_cap=25.0,  # rad/s; caps the rotation-rate reward so it stays comparable to others
             air_height_scale=0.10,  # m of extra height that gives reward 1
         ),
     )
@@ -207,7 +226,6 @@ class Backflip(duck_base.DuckEnvBase):
             # trick bookkeeping
             "rot": jp.zeros(()),
             "peak_rot": jp.zeros(()),
-            "prev_abs_err": target,
             "launched": jp.array(False),
             "landed": jp.array(False),
             "air_steps": jp.array(0, dtype=jp.int32),
@@ -256,7 +274,6 @@ class Backflip(duck_base.DuckEnvBase):
         info["go_step"] = jp.where(respawn, go_new, info["go_step"])
         info["target_rot"] = jp.where(respawn, target, info["target_rot"])
         info["assist"] = jp.where(respawn, assist, info["assist"])
-        info["prev_abs_err"] = jp.where(respawn, jp.abs(target), info["prev_abs_err"])
         info["motor_targets"] = jp.where(respawn, self.get_actuator_joints_qpos(qpos), info["motor_targets"])
 
         # --- action pipeline
@@ -279,26 +296,37 @@ class Backflip(duck_base.DuckEnvBase):
         # --- phase bookkeeping
         contact = self.feet_contact(data)
         on_ground = contact.any()
-        gyro = self.get_gyro(data)
-        up = self.get_gravity(data)  # world z-axis of the body (upvector sensor)
-        height = self.base_height(data)
+        # A diverging environment must not spread NaN into rewards, episode metrics or (worst of all)
+        # observations: Brax's running observation statistics would take the NaN permanently and kill
+        # the whole run. Physics reads are sanitised once, here; termination still fires on the raw
+        # NaN check below.
+        nan_guard = lambda x: jp.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0)
+        gyro = nan_guard(self.get_gyro(data))
+        w_com_raw, l_com_raw = centroidal_angular_velocity(self.mjx_model, data)
+        w_com, l_com = nan_guard(w_com_raw), nan_guard(l_com_raw)
+        # backflip = rotation about the body -y axis, so the useful rate is -w_com_y
+        pitch_rate = -w_com[1]
+        up = nan_guard(self.get_gravity(data))  # world z-axis of the body (upvector sensor)
+        height = nan_guard(self.base_height(data))
         t_since_go = jp.clip((step - info["go_step"]).astype(jp.float32) * self.dt, 0.0, 10.0)
 
         info["air_steps"] = jp.where(on_ground, 0, info["air_steps"] + 1)
         info["ground_steps"] = jp.where(on_ground, info["ground_steps"] + 1, 0)
         launched = info["launched"] | (after_go & (info["air_steps"] >= 2))
         landed = info["landed"] | (info["launched"] & on_ground)  # touchdown after flight
+        touchdown = landed & ~info["landed"]  # the single step on which the feet come back down
         in_flight = launched & ~landed
         info["flight_time"] = info["flight_time"] + self.dt * in_flight
         info["max_height"] = jp.maximum(info["max_height"], height * in_flight)
-        drot = -gyro[1] * self.dt * after_go
-        info["rot"] = info["rot"] + drot
+        info["rot"] = info["rot"] + pitch_rate * self.dt * after_go
         info["peak_rot"] = jp.maximum(info["peak_rot"], info["rot"])
         info["launched"], info["landed"] = launched, landed
 
-        err = info["target_rot"] - info["rot"]
-        abs_err = jp.abs(err)
+        abs_err = jp.abs(info["target_rot"] - info["rot"])
         in_tol = abs_err < cfg.success.rot_tol
+        # While the target is still ahead, reward rotation rate; once it is nearly reached, switch
+        # to shedding angular momentum so the robot is not still spinning when it lands.
+        target_ahead = info["rot"] < info["target_rot"] - cfg.reward_config.rot_stop_margin
         upright = jp.clip(up[2], 0.0, 1.0)
 
         head_hit, trunk_hit = self.body_floor_contact(data)
@@ -325,24 +353,29 @@ class Backflip(duck_base.DuckEnvBase):
         obs = self._get_obs(data, info, contact)
 
         # --- rewards
-        joints = self.get_actuator_joints_qpos(data.qpos)
-        joint_vel = self.get_actuator_joints_qvel(data.qvel)
-        global_linvel = self.get_global_linvel(data)
+        joints = nan_guard(self.get_actuator_joints_qpos(data.qpos))
+        joint_vel = nan_guard(self.get_actuator_joints_qvel(data.qvel))
+        global_linvel = nan_guard(self.get_global_linvel(data))
         pose_err = jp.sum(jp.square(joints - self._default_actuator))
-        rot_progress = jp.clip(info["prev_abs_err"] - abs_err, -0.5, 0.5)
-        info["prev_abs_err"] = abs_err
         rewards = {
             "settle": (~after_go) * upright * jp.exp(-pose_err / cfg.reward_config.hold_pose_sigma),
             "launch_vel": (after_go & ~launched & (t_since_go < 0.6)) * jp.clip(global_linvel[2], 0.0, 3.0),
             "air_height": in_flight * jp.clip((height - self._home_base_height) / cfg.reward_config.air_height_scale, 0.0, 3.0),
-            # potential difference per second, flight only; asymmetric so a wobbly hop is not punished
-            # as hard as a backflip is rewarded
-            "rotation": launched * jp.maximum(rot_progress, 0.0) / self.dt,
-            "rotation_regress": launched * jp.maximum(-rot_progress, 0.0) / self.dt,
+            # Centroidal pitch rate, rewarded only in flight and only while the target is ahead.
+            # Bounded below so a wrong-way spin costs a little without dominating, and capped above
+            # so it stays comparable to the other terms.
+            "rotation_rate": in_flight * target_ahead * jp.clip(
+                pitch_rate, -0.1, cfg.reward_config.rate_cap
+            ),
+            # Shed angular momentum once the rotation is nearly complete, and specifically at the
+            # instant of touchdown, so the robot does not land mid-spin.
+            "spin_down": in_flight * (~target_ahead) * jp.linalg.norm(l_com),
+            "touchdown_spin": touchdown * jp.linalg.norm(l_com) / self.dt,
             "land_upright": landed * in_tol * upright**2 * jp.clip((height - 0.5 * self._home_base_height) / (0.5 * self._home_base_height), 0.0, 1.0),
             "hold_pose": landed * in_tol * upright * jp.exp(-pose_err / cfg.reward_config.hold_pose_sigma),
             "success": new_success / self.dt,
-            "off_axis": after_go * (jp.square(gyro[0]) + jp.square(gyro[2])),
+            # Off-axis spin measured on the whole body too, so it cannot be hidden by limb motion.
+            "off_axis": after_go * (jp.square(w_com[0]) + jp.square(w_com[2])),
             "drift": landed * jp.sum(jp.square(global_linvel[:2])),
             "torques": cost_torques(data.actuator_force),
             "action_rate": cost_action_rate(action, info["last_act"]),
@@ -451,4 +484,5 @@ class Backflip(duck_base.DuckEnvBase):
             info["flight_time"],
             info["level"].astype(jp.float32) / max(self._num_levels - 1, 1),
         ])
-        return {"state": state, "privileged_state": privileged_state}
+        finite = lambda x: jp.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0)
+        return {"state": finite(state), "privileged_state": finite(privileged_state)}

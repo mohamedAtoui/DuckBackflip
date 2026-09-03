@@ -69,6 +69,24 @@ class DuckEnvBase(odm_base.OpenDuckMiniV2Env):
             self._mj_model.opt.iterations = int(self._config.solver_iterations)
         if "solver_ls_iterations" in self._config:
             self._mj_model.opt.ls_iterations = int(self._config.solver_ls_iterations)
+        # Joint damping plus a stiff position servo is exactly the regime where an explicit Euler
+        # step goes unstable; implicitfast integrates the velocity-dependent terms implicitly and is
+        # MuJoCo's recommendation for damped articulated systems.
+        if "integrator" in self._config:
+            self._mj_model.opt.integrator = {
+                "euler": mujoco.mjtIntegrator.mjINT_EULER,
+                "rk4": mujoco.mjtIntegrator.mjINT_RK4,
+                "implicit": mujoco.mjtIntegrator.mjINT_IMPLICIT,
+                "implicitfast": mujoco.mjtIntegrator.mjINT_IMPLICITFAST,
+            }[str(self._config.integrator).lower()]
+        # impratio trades sliding against penetration; landings need friction resolved well.
+        if "impratio" in self._config:
+            self._mj_model.opt.impratio = float(self._config.impratio)
+        if "friction_cone" in self._config:
+            self._mj_model.opt.cone = {
+                "pyramidal": mujoco.mjtCone.mjCONE_PYRAMIDAL,
+                "elliptic": mujoco.mjtCone.mjCONE_ELLIPTIC,
+            }[str(self._config.friction_cone).lower()]
         self._mj_model.vis.global_.offwidth = 1920
         self._mj_model.vis.global_.offheight = 1080
 
