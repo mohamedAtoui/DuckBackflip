@@ -14,8 +14,12 @@ The upstream `joystick` and `standing` tasks are untouched. Part B (football) is
 | Real limiter | servo armature 0.027 kg·m², ~30x the link inertia | Cutting armature, not raising torque, is what buys jump height |
 | Flip requirement | flight T → pitch rate 2π/T; 0.4 s → 15.7 rad/s | Needs ~20 cm of jump height |
 | Solver artifact | at iterations=1 a strong config "jumped" 2.77 m | Upstream solver settings hand out free contact impulse; unusable for acrobatics |
-| Honest jump | T8/kp5/damp0.15/arm0.05 at 4/8: 23 cm, 0.40 s flight, converged vs 10/20 | The training config: enough airtime for a 2π rotation |
-| Rotation budget | peak pitch rate 46 rad/s vs 15.7 rad/s needed for 2π in 0.40 s | Angular momentum is abundant; open-loop 245° is a limit of hand-scripted timing, not physics |
+| Divergence cause | armature ×0.05 with torque ×8 allows ~19 000 rad/s² joint acceleration, 160× identified | Not an integrator problem: implicitfast still lost 123/128 envs. The config itself was unphysical |
+| Stability sweet spot | T4/kp3/damp0.3/**arm0.2**: 0/128 diverged, 11.2 cm jump | Cutting rotor inertia too far is both unstable and, in practice, jumps worse than a moderate cut |
+| Rotation measurement | base gyro is exploitable; centroidal ω = I_com⁻¹L_com is not | Rewarding the base link lets the robot flail limbs and spin the base with zero net rotation |
+| Tuck ability | best pitch-inertia reduction is **11%** (human: 60-70%) | The real obstacle to a flip: short legs, heavy trunk and head, mass far from the centre |
+| Flip requirement | 19 cm jump (45% of body height) leaping backward at v_x/v_z 0.3, 16 rad/s for 0.39 s | `scripts/flip_budget.py`; 40 cm if launching straight up off the foot alone |
+| Usable config | **T6 kp3 damp0.3 arm0.2 + 40 rad/s rate limit: 23.8 cm jump, 0/64 diverged** | Clears the bar with headroom; the config to train the flip with |
 | Action mapping | home pose is crouched (knee 1.37 rad) | A scalar action_scale cannot reach extension: per-joint scaling required |
 | Solver | upstream ships iterations=1, ls_iterations=5 | Landing impulses need 4/8 or contacts diverge to NaN |
 | Collision geoms | only the two TPU soles + floor | Head/torso primitives added for terminations |
@@ -31,6 +35,18 @@ The upstream `joystick` and `standing` tasks are untouched. Part B (football) is
    what makes the RL problem worth running: the physics allows a full flip at relaxed limits.
 1. CPU pipeline check (`scripts/test_onnx_export.py`, zero-policy render, tiny PPO run, resume, render), then a
    Modal smoke run (2M steps, 1024 envs, T4).
+### What "relaxed actuators" actually means
+
+Not arbitrary cheating. The identified servo is a geared hobby servo: modest torque and, decisively,
+0.027 kg·m² of reflected rotor inertia. Robots that really do flips (MIT Cheetah, Unitree) use
+quasi-direct-drive actuators, a bigger motor through a much smaller gear ratio, which raises torque
+and *lowers* reflected inertia, since reflected inertia scales with the square of the gear ratio.
+So "more torque, less armature" is a coherent hardware upgrade, and the ladder in
+`scripts/evaluate_policy.py` measures how far back toward the real servo a learned flip survives.
+
+Taken too far it stops being physical: torque ×8 with armature ×0.05 permits joint accelerations
+about 160× the real servo, which is why the simulation exploded rather than jumped.
+
 2. Relaxed-limit RL run on Modal (~100–200M steps), curriculum from hop to full flip.
 3. Tighten actuators toward identified values in stages with warm starts; report the tightest setting that lands.
 4. `videos/backflip.mp4`: real time followed by 4x slow motion, side camera.
