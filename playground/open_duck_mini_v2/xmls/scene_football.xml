@@ -1,0 +1,89 @@
+<mujoco model="scene_football">
+    <!-- Robot with the hidden collision primitives (foot boxes, shin capsules, head sphere, trunk
+         capsule) that the ball is allowed to hit. See xml_utils.py for the contact bitmasks:
+         the ball never touches the sole meshes, so walking contacts are unchanged. -->
+    <include file="open_duck_mini_v2_collision.xml"/>
+
+    <visual>
+        <headlight diffuse="0.7 0.7 0.7" ambient="0.35 0.35 0.35" specular="0.1 0.1 0.1"/>
+        <rgba haze="0.15 0.25 0.35 1"/>
+        <global azimuth="160" elevation="-20" offwidth="1920" offheight="1080"/>
+    </visual>
+
+    <asset>
+        <texture type="skybox" builtin="gradient" rgb1="0.95 0.97 1.0" rgb2="0.62 0.80 0.95" width="800" height="800"/>
+        <texture type="2d" name="pitch" builtin="checker" mark="edge" rgb1="0.42 0.62 0.35" rgb2="0.36 0.56 0.30"
+            markrgb="0.85 0.9 0.85" width="300" height="300"/>
+        <material name="pitch" texture="pitch" texuniform="true" texrepeat="10 10" reflectance="0"/>
+        <!-- Classic black and white ball, so rotation is visible in the video. -->
+        <texture type="cube" name="balltex" builtin="checker" mark="cross" rgb1="0.95 0.95 0.95"
+            rgb2="0.08 0.08 0.08" markrgb="0.6 0.6 0.6" width="128" height="128"/>
+        <material name="ballmat" texture="balltex" texuniform="true" specular="0.3" shininess="0.4"/>
+    </asset>
+
+    <worldbody>
+        <light pos="0 0 2.5" dir="0 0 -1" directional="true" diffuse="0.6 0.6 0.6" castshadow="true"/>
+        <body name="floor">
+            <geom name="floor" size="0 0 0.01" type="plane" material="pitch" contype="1" conaffinity="0"
+                priority="1" friction="0.8" condim="3"/>
+        </body>
+
+        <!-- Football. Radius 3 cm: a size-5 ball is 11 cm in radius for a 1.7 m human, and this robot
+             is 42 cm tall, so the same relative size lands at about 2.7 cm. Mass, friction and
+             bounciness are randomized per environment (see randomize_ext.make_randomizer).
+             solref damping ratio below 1 makes the contact springy, which is what a ball should be.
+             condim 6 gives it rolling and spin friction so it does not slide forever. -->
+        <body name="ball" pos="0.18 0 0.03">
+            <freejoint name="ball_free"/>
+            <geom name="ball" type="sphere" size="0.03" mass="0.045" material="ballmat"
+                contype="2" conaffinity="1" condim="6" priority="2"
+                friction="0.7 0.02 0.002" solref="0.012 0.55" solimp="0.9 0.95 0.001"/>
+            <site name="ball_site" size="0.005" rgba="1 0 0 0"/>
+        </body>
+
+        <camera name="side" mode="trackcom" pos="0 -1.1 0.10" xyaxes="1 0 0 0 0 1"/>
+        <camera name="front" mode="trackcom" pos="1.1 0 0.10" xyaxes="0 1 0 0 0 1"/>
+        <camera name="iso" mode="trackcom" pos="0.85 -0.85 0.5" xyaxes="0.7071 0.7071 0 -0.28 0.28 0.92"/>
+    </worldbody>
+
+    <keyframe>
+        <!-- qpos: robot free joint (7) + 14 robot joints + ball free joint (7) -->
+        <key name="home"
+            qpos="
+    0 0 0.15
+    1 0 0 0
+      0.002
+        0.053
+        -0.63
+        1.368
+        -0.784
+        0
+        0
+        0
+        0
+        -0.003
+        -0.065
+        0.635
+        1.379
+        -0.796
+    0.18 0 0.03
+    1 0 0 0
+"
+            ctrl="
+          0.002
+        0.053
+        -0.63
+        1.368
+        -0.784
+        0
+        0
+        0
+        0
+        -0.003
+        -0.065
+        0.635
+        1.379
+        -0.796
+          "/>
+    </keyframe>
+</mujoco>

@@ -27,7 +27,7 @@ def make_randomizer(
     torso_extra_mass=(-0.1, 0.1),
     kp_scale=(0.9, 1.1),
     ball_geom: Optional[str] = None,
-    ball_mass=(0.010, 0.040),
+    ball_mass=(0.030, 0.070),
     ball_friction=(0.4, 1.0),
     ball_bounce=(0.3, 0.8),
 ) -> Callable[[mjx.Model, jax.Array], Tuple[mjx.Model, mjx.Model]]:

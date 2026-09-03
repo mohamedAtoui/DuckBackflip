@@ -195,13 +195,43 @@ class DuckEnvBase(odm_base.OpenDuckMiniV2Env):
         return self._record_substeps
 
     # ------------------------------------------------------------------ helpers
-    def physics_step(self, data: mjx.Data, ctrl: jax.Array, info: Dict[str, Any]) -> mjx.Data:
-        """Advance one control step, recording sub-step qpos into ``info`` if enabled."""
-        if self._record_substeps:
-            data, qpos_hist = step_recording_substeps(self.mjx_model, data, ctrl, self.n_substeps)
+    def physics_step(
+        self,
+        data: mjx.Data,
+        ctrl: jax.Array,
+        info: Dict[str, Any],
+        probe_fn: Optional[Any] = None,
+    ):
+        """Advance one control step.
+
+        Records sub-step qpos into ``info`` when enabled. If ``probe_fn`` is given it is evaluated
+        at every physics sub-step and the elementwise maximum is returned alongside the new data.
+
+        This matters for contact detection. A control step is ten physics steps, and a fast-moving
+        foot can strike the ball and separate again within them, so checking contacts only on the
+        final sub-step silently misses most real hits. The same applies to a head or torso grazing
+        the floor during a fall.
+        """
+        n = self.n_substeps
+        record = self._record_substeps
+
+        if probe_fn is None and not record:
+            return mjx_env.step(self.mjx_model, data, ctrl, n), None
+
+        probe_init = None if probe_fn is None else jp.zeros_like(probe_fn(data), dtype=jp.float32)
+
+        def single_step(carry, _):
+            d, acc = carry
+            d = d.replace(ctrl=ctrl)
+            d = mjx.step(self.mjx_model, d)
+            if probe_fn is not None:
+                acc = jp.maximum(acc, probe_fn(d).astype(jp.float32))
+            return (d, acc), d.qpos
+
+        (data, probe), qpos_hist = jax.lax.scan(single_step, (data, probe_init), (), n)
+        if record:
             info["substep_qpos"] = qpos_hist
-            return data
-        return mjx_env.step(self.mjx_model, data, ctrl, self.n_substeps)
+        return data, probe
 
     def feet_contact(self, data: mjx.Data) -> jax.Array:
         from mujoco_playground._src.collision import geoms_colliding

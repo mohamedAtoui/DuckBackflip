@@ -291,7 +291,10 @@ class Backflip(duck_base.DuckEnvBase):
         xfrc = jp.zeros_like(data.xfrc_applied).at[self._base_body_id].set(wrench)
         data = data.replace(xfrc_applied=xfrc)
 
-        data = self.physics_step(data, motor_targets, info)
+        # Probe head/trunk floor contact at every sub-step: a fast crash can begin and end within
+        # one control step, and would otherwise go undetected.
+        crash_probe = lambda d: jp.stack(self.body_floor_contact(d)).astype(jp.float32)
+        data, crash_flags = self.physics_step(data, motor_targets, info, probe_fn=crash_probe)
 
         # --- phase bookkeeping
         contact = self.feet_contact(data)
@@ -329,7 +332,7 @@ class Backflip(duck_base.DuckEnvBase):
         target_ahead = info["rot"] < info["target_rot"] - cfg.reward_config.rot_stop_margin
         upright = jp.clip(up[2], 0.0, 1.0)
 
-        head_hit, trunk_hit = self.body_floor_contact(data)
+        head_hit, trunk_hit = crash_flags[0] > 0.5, crash_flags[1] > 0.5
         tipped = on_ground & (up[2] < 0.2) & (info["ground_steps"] >= 5)
         crash = head_hit | trunk_hit | tipped
         nan = jp.isnan(data.qpos).any() | jp.isnan(data.qvel).any()
