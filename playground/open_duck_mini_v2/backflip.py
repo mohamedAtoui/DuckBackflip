@@ -46,7 +46,10 @@ def default_config() -> config_dict.ConfigDict:
         sim_dt=0.002,
         episode_length=250,
         action_repeat=1,
-        action_scale=0.5,
+        action_scale=1.0,
+        # Scale each joint's action by its own distance to its limit, so the policy can command a
+        # full leg extension from the crouched home pose (a scalar scale cannot: see duck_base).
+        action_scale_per_joint=True,
         dof_vel_scale=0.05,
         soft_joint_pos_limit_factor=0.95,
         max_motor_velocity=0.0,  # rad/s target rate limit, 0 = off. Identified servo: 5.24.
@@ -70,6 +73,12 @@ def default_config() -> config_dict.ConfigDict:
             assist_force=40.0,  # N, world z, at full assist
             assist_torque=3.0,  # N·m, world -y, at full assist
             assist_duration=0.25,  # s after go
+            # Rotation targets as fractions of 2*pi, one per level. Deliberately non-uniform: the
+            # last levels sit near a full flip, where an upright landing is geometrically possible,
+            # so the policy learns to land before the final level rather than at it.
+            rotation_fractions=[0.0, 0.25, 0.5, 0.75, 0.9, 1.0],
+            # A level must be landed when its target is this close to a multiple of 2*pi.
+            land_required_tol=0.8,  # rad
         ),
         success=config_dict.create(
             rot_tol=0.4,  # rad
@@ -130,7 +139,9 @@ class Backflip(duck_base.DuckEnvBase):
         del task  # single scene
         super().__init__(BACKFLIP_XML, config, config_overrides, record_substeps=record_substeps)
         cur = self._config.curriculum
-        self._num_levels = int(cur.num_levels)
+        fractions = list(cur.rotation_fractions)
+        self._num_levels = int(cur.num_levels) if cur.mode == "assist" else len(fractions)
+        self._rotation_targets = jp.array(fractions) * TWO_PI
         self._hold_steps = int(round(self._config.success.hold_time / self.dt))
         self._assist_steps = int(round(cur.assist_duration / self.dt))
         self.domain_randomizer = randomize_ext.make_randomizer(self.mj_model)
@@ -138,14 +149,23 @@ class Backflip(duck_base.DuckEnvBase):
     # ------------------------------------------------------------------ curriculum
     def level_targets(self, level: jax.Array):
         """(target rotation [rad], assist scale [0, 1]) for a curriculum level."""
-        frac = level / jp.maximum(self._num_levels - 1, 1)
+        level = jp.clip(level, 0, self._num_levels - 1)
         if self._config.curriculum.mode == "assist":
             target = jp.where(level == 0, 0.0, TWO_PI)
-            assist = jp.where(level == 0, 0.0, jp.clip(1.0 - (level - 1) / jp.maximum(self._num_levels - 2, 1), 0.0, 1.0))
+            assist = jp.where(
+                level == 0, 0.0,
+                jp.clip(1.0 - (level - 1) / jp.maximum(self._num_levels - 2, 1), 0.0, 1.0),
+            )
         else:
-            target = frac * TWO_PI
+            target = self._rotation_targets[level]
             assist = jp.zeros(())
         return target, assist
+
+    def _requires_landing(self, target: jax.Array) -> jax.Array:
+        """True when the target is within tolerance of a whole number of turns (landing feasible)."""
+        turns = target / TWO_PI
+        dist = jp.abs(turns - jp.round(turns)) * TWO_PI
+        return dist < self._config.curriculum.land_required_tol
 
     # ------------------------------------------------------------------ episodes
     def _sample_episode(self, rng: jax.Array, qpos: jax.Array):
@@ -287,9 +307,7 @@ class Backflip(duck_base.DuckEnvBase):
 
         holding = landed & in_tol & (up[2] > cfg.success.min_upright) & (height > cfg.success.min_height)
         info["upright_steps"] = jp.where(holding, info["upright_steps"] + 1, 0)
-        final_level = info["level"] >= self._num_levels - 1
-        hop_level = info["target_rot"] < cfg.success.rot_tol
-        needs_landing = final_level | hop_level | (cfg.curriculum.mode == "assist")
+        needs_landing = self._requires_landing(info["target_rot"]) | (cfg.curriculum.mode == "assist")
         landing_success = (info["upright_steps"] >= self._hold_steps) & (
             info["flight_time"] >= cfg.success.min_flight_time
         )

@@ -123,6 +123,19 @@ class DuckEnvBase(odm_base.OpenDuckMiniV2Env):
         self._soft_lowers = jp.array(c - 0.5 * r * f)
         self._soft_uppers = jp.array(c + 0.5 * r * f)
 
+        # Action -> motor target scaling. The home pose is deeply crouched (knee 1.37 rad), so a
+        # single scalar scale cannot reach full leg extension: with action_scale 0.5 the knee target
+        # never gets below 0.87 rad and the robot physically cannot launch. With per-joint scaling
+        # each joint's action_scale is its own distance to the farther limit, so action 0 is still
+        # the home pose but action +-1 reaches that joint's limit.
+        home = np.array(m.keyframe("home").ctrl)
+        reach = np.maximum(np.abs(uppers - home), np.abs(home - lowers))
+        if self._config.get("action_scale_per_joint", False):
+            self._action_scale = jp.array(self._config.action_scale * reach)
+        else:
+            self._action_scale = jp.array(float(self._config.action_scale) * np.ones_like(reach))
+        self._joint_reach = jp.array(reach)
+
         foot_linvel_sensor_adr = []
         for site in constants.FEET_SITES:
             sid = m.sensor(f"{site}_global_linvel").id
@@ -201,7 +214,7 @@ class DuckEnvBase(odm_base.OpenDuckMiniV2Env):
         return history.reshape((-1, nu))[idx[0]]
 
     def motor_targets_from_action(self, info: Dict[str, Any], action: jax.Array) -> jax.Array:
-        targets = self._default_actuator + action * self._config.action_scale
+        targets = self._default_actuator + action * self._action_scale
         max_vel = float(self._config.max_motor_velocity)
         if max_vel > 0.0:
             prev = info["motor_targets"]
