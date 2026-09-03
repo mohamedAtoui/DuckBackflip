@@ -42,9 +42,9 @@ is the limiter. The script prints the smallest relaxation that gives at least 0.
 ## Train
 
 ```bash
-RELAXED="--set actuator.force_scale=6 --set actuator.kp_scale=4 --set actuator.damping_scale=0.2 --set actuator.armature_scale=0.1"
+RELAXED="--set actuator.force_scale=8 --set actuator.kp_scale=5 --set actuator.damping_scale=0.15 --set actuator.armature_scale=0.05"
 uv run python playground/open_duck_mini_v2/runner.py --env backflip --output_dir checkpoints/backflip_relaxed \
-    --num_timesteps 100000000 --num_envs 4096 --num_evals 20 --discounting 0.99 $RELAXED
+    --num_timesteps 150000000 --num_envs 4096 --num_evals 25 --discounting 0.99 --entropy_cost 0.01 $RELAXED
 ```
 
 - Every PPO knob is a flag (`--num_envs`, `--batch_size`, `--unroll_length`, `--learning_rate`, ...);
@@ -59,7 +59,9 @@ uv run python playground/open_duck_mini_v2/runner.py --env backflip --output_dir
 
 Curriculum: each environment keeps its own level (0 = straight hop ... 5 = full 2π flip) in `state.info`,
 promoted after 3 consecutive successes and demoted after 6 failures. Evaluation always runs at the final level.
-`--set curriculum.mode=assist` switches to the external-assist ramp instead of the rotation-target ramp.
+`--set curriculum.mode=assist` switches to the external-assist ramp instead of the rotation-target ramp, and
+`--set curriculum.rotation_fractions=[1.0]` collapses the ramp to a single full-flip level (worth racing against
+the ramp: the ramp's own risk is that levels which cannot be landed teach spinning into a crash).
 
 ## GPU on Modal (checkpoints on a persistent volume)
 
@@ -69,7 +71,7 @@ DUCK_GPU=T4 modal run --detach modal/train_modal.py::train --args "--env backfli
     --num_timesteps 100000000 --num_envs 4096 --num_evals 20 --discounting 0.99 $RELAXED --rscope_envs 4 --rscope_dir /vol/rscope"
 modal app logs duck-backflip
 modal run modal/train_modal.py::render --args "--checkpoint /vol/runs/backflip_relaxed --out /vol/videos/backflip.mp4 --replay --slowmo 4 \
-    --config_overrides '{\"actuator.force_scale\": 6, \"actuator.kp_scale\": 4, \"actuator.damping_scale\": 0.2, \"actuator.armature_scale\": 0.1}'"
+"
 modal volume get duck-backflip-checkpoints videos/backflip.mp4 videos/
 scripts/rscope_pull.sh   # rscope viewer on the rollouts dumped by a Modal run
 ```
@@ -93,13 +95,14 @@ how the "tightest setting that still lands" claim gets a number behind it.
 
 ```bash
 uv run python scripts/render_rollout.py --checkpoint checkpoints/backflip_relaxed --out videos/backflip.mp4 \
-    --replay --slowmo 4 --camera side $RELAXED_JSON
+    --replay --slowmo 4 --camera side
 ```
 
 Frames are recorded at every physics sub-step (500 Hz) so slow motion stays smooth; `--replay` writes the
 real-time clip followed by the slow-motion clip of the flip window. Headless Linux uses EGL automatically.
-Pass the same actuator overrides as training via `--config_overrides` (JSON) so the policy sees the model it
-was trained on. Cameras: `side`, `front`, `iso`, `free`.
+The actuator config is read back from the checkpoint, so a policy is never rendered on a robot it did not
+train on; `--config_overrides` still wins if you want to see it fail elsewhere. Cameras: `side`, `front`,
+`iso`, `free`.
 
 ## Checks
 
