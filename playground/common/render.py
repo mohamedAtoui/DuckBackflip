@@ -35,13 +35,13 @@ def robot_lookat(model: mujoco.MjModel, body: str = "trunk_assembly") -> Callabl
     def fn(data: mujoco.MjData):
         p = data.xpos[bid].copy()
         p[2] = max(p[2], 0.15)
-        return p, None
+        return p, None  # keep the caller's distance
 
     return fn
 
 
 def robot_ball_lookat(
-    model: mujoco.MjModel, robot_body: str = "trunk_assembly", ball_body: str = "ball", min_distance: float = 1.3
+    model: mujoco.MjModel, robot_body: str = "trunk_assembly", ball_body: str = "ball", min_distance: float = 0.85
 ) -> Callable[[mujoco.MjData], np.ndarray]:
     """Look at the midpoint of robot and ball; back off so both stay in frame."""
     rid, bid = model.body(robot_body).id, model.body(ball_body).id
@@ -51,7 +51,8 @@ def robot_ball_lookat(
         mid = (r + b) / 2
         mid[2] = max(0.15, min(mid[2], 0.6))
         sep = float(np.linalg.norm(r - b))
-        return mid, max(min_distance, 1.15 * sep + 0.8)
+        # Frame both the 42 cm robot and the ball without leaving them tiny in the middle.
+        return mid, max(min_distance, 1.3 * sep + 0.55)
 
     return fn
 

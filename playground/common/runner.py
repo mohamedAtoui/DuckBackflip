@@ -194,7 +194,16 @@ class BaseRunner(ABC):
                 sps = f"  {(num_steps - last_step) / (now - last_time):,.0f} steps/s"
         self._last_progress = (num_steps, now)
         elapsed = (now - self._t_start) / 60 if self._t_start else 0.0
-        reward = float(metrics.get("eval/episode_reward", float("nan")))
+        # Brax calls this for training-metric dumps as well as evaluations; those carry no
+        # eval/episode_reward, and printing it as NaN makes a healthy run look broken.
+        if "eval/episode_reward" not in metrics:
+            losses = {k.split("/")[-1]: float(v) for k, v in metrics.items()
+                      if "loss" in k or k.endswith("entropy")}
+            if losses:
+                print(f"[{elapsed:6.1f} min] step {num_steps:>12,d}  "
+                      + "  ".join(f"{k}={v:+.3f}" for k, v in sorted(losses.items())), flush=True)
+            return
+        reward = float(metrics["eval/episode_reward"])
         std = float(metrics.get("eval/episode_reward_std", float("nan")))
         tricks = {
             ("train_" if k.startswith("training/") else "") + k.split("/")[-1]: float(v)
