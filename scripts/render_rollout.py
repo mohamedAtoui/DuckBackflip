@@ -85,6 +85,8 @@ def main() -> None:
     p.add_argument("--random_policy", action="store_true")
     p.add_argument("--steps", type=int, default=250)
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--episodes", type=int, default=1,
+                   help="render this many rollouts (different seeds) back to back")
     p.add_argument("--keep_going", action="store_true", help="do not stop the rollout at termination")
     p.add_argument("--camera", type=str, default="side", help="side | front | iso | free | auto (robot+ball)")
     p.add_argument("--azimuth", type=float, default=90.0)
@@ -121,11 +123,15 @@ def main() -> None:
         ppo_params = checkpoint_utils.ppo_params_from_meta(meta)
         policy = checkpoint_utils.make_policy(ppo_params, params, env.observation_size, env.action_size)
 
-    traj = rollout.rollout(env, policy, args.steps, seed=args.seed, stop_on_done=not args.keep_going)
+    trajs = [
+        rollout.rollout(env, policy, args.steps, seed=args.seed + i, stop_on_done=not args.keep_going)
+        for i in range(max(1, args.episodes))
+    ]
+    traj = trajs[0]
     for k in ("rot", "peak_rot", "flight_time", "level", "success", "juggles", "ball_touches"):
         if k in traj.infos:
-            v = traj.infos[k]
-            print(f"[render] {k}: final {float(v[-1]):.3f}  max {float(np.max(v)):.3f}")
+            best = max(float(np.max(t.infos[k])) for t in trajs)
+            print(f"[render] {k}: best over {len(trajs)} episode(s) {best:.3f}")
     if args.save_trajectory:
         np.savez_compressed(args.save_trajectory, qpos=traj.qpos, rewards=traj.rewards, dones=traj.dones, **traj.infos)
 
@@ -141,9 +147,14 @@ def main() -> None:
     clips = []
     if args.replay or args.slowmo == 1.0:
         stride = max(1, int(round(frame_hz / args.fps)))
-        frames = render.render_frames(model, traj.qpos, camera, args.width, args.height, stride, lookat_fn,
-                                      args.azimuth, args.elevation, args.distance, args.show_collision)
-        clips.append(render.label_frames(frames, "real time") if args.replay else frames)
+        frames = []
+        for i, t in enumerate(trajs):
+            f = render.render_frames(model, t.qpos, camera, args.width, args.height, stride, lookat_fn,
+                                     args.azimuth, args.elevation, args.distance, args.show_collision)
+            if len(trajs) > 1:
+                f = render.label_frames(f, f"take {i + 1}")
+            frames.extend(f)
+        clips.append(render.label_frames(frames, "real time") if (args.replay and len(trajs) == 1) else frames)
         fps_out = frame_hz / stride
     if args.slowmo != 1.0:
         stride = max(1, int(round(frame_hz / (args.fps * args.slowmo))))
