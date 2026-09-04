@@ -117,30 +117,35 @@ step misses almost every hit. And the ball has to spawn inside the foot's actual
 needs walking, which upstream trains for 150-300M steps on its own, so it expects a locomotion
 policy as a warm start rather than learning to walk from scratch.
 
-## Results so far
+## Results
 
-**Football, kick stage.** 16M steps on one T4 (about 25 minutes), measured over 128 clean
-deterministic episodes with `scripts/evaluate_policy.py`:
+**Football.** One T4, 60M steps for the kick stage (about 2 hours), juggling warm-started from it.
+Measured over 128 clean deterministic episodes with `scripts/evaluate_policy.py`:
 
-| metric | untrained | trained |
-|---|---|---|
-| return | −2.0 | +88.8 |
-| ball touches per episode | 0.19 | 4.78 |
-| falls | 87.5% | 10.2% |
-| ball travel along commanded heading | — | 1.11 m |
-| ball travel perpendicular | — | 0.43 m |
+| metric | untrained | kick (60M) | juggling |
+|---|---|---|---|
+| return | −2.0 | +1001 | +76 |
+| ball touches per episode | 0.19 | 65.1 | 2.73 |
+| consecutive keep-ups | 0 | — | 2.6 (best 4) |
+| falls | 87.5% | 17.2% | 100% |
+| ball travel along commanded heading | — | 0.55 m | — |
 
-The along-versus-perpendicular ratio is the one that matters: the duck aims rather than just poking
-the ball. The exported ONNX policy matches the JAX policy to 4e-07 on real observations, so it runs
-through the same onnxruntime path the robot uses onboard.
+The kick policy is more accurately described as close ball control than a single strike: contact is
+worth far more than kick speed in the current reward, so it keeps the ball at its feet and taps it
+repeatedly. Rebalancing those two terms is the obvious next step for harder, cleaner kicks.
 
-Worth knowing if you retune: contact is currently worth about +30 per episode against +3.9 for kick
-speed, so the policy is paid far more for touching the ball than for striking it well. It aims
-anyway, but rebalancing those two should give cleaner, harder kicks.
+The kick policy is unaffected by sensor noise and domain randomization (+813 with them on against
++801 with them off, and it falls slightly *less*), which is the robustness signal worth having
+before trusting a policy outside the simulator. Its exported ONNX matches the JAX policy to 4e-07 on
+real observations, so it runs through the same onnxruntime path the robot uses onboard.
 
-**Backflip.** Not yet trained. The physics question is settled (see above): the robot needs a 19 cm
-jump and cannot get there on its identified servos, and `T6 kp3 damp0.3 arm0.2` with a 40 rad/s rate
-limit reaches 23.8 cm with no numerical divergence, which is the config to train it with.
+Juggling gets two to three keep-ups before losing balance. Flicking one leg up to meet a falling
+ball while balancing on the other is hard for this robot on its identified servos, and the policy
+falls at the end of every episode.
+
+**Backflip.** Not trained. The physics is settled rather than uncertain: the robot needs a 19 cm
+jump (45% of its height) and cannot get there on identified servos, and `T6 kp3 damp0.3 arm0.2` with
+a 40 rad/s rate limit reaches 23.8 cm with no numerical divergence. That is the config to train with.
 
 ## Measure
 
