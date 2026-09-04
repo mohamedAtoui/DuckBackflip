@@ -53,6 +53,12 @@ class OpenDuckMiniV2Runner(BaseRunner):
         self.task = args.task
 
         overrides = parse_overrides(args)
+        # Football selects its stage with --task, and the env applies it internally. Record it in
+        # the config as well, or the checkpoint says stage="kick" (the default) whatever was
+        # trained, and everything that rebuilds the env from that checkpoint -- rendering,
+        # evaluation -- silently runs the wrong task.
+        if args.env == "football" and args.task in getattr(module, "STAGES", ()):
+            overrides.setdefault("stage", args.task)
         self.env_config = module.default_config()
         if overrides:
             self.env_config.update_from_flattened_dict(overrides)

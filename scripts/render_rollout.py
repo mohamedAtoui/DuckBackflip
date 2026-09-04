@@ -61,6 +61,13 @@ def build_env(env_name: str, task: str, overrides: dict, meta: dict | None = Non
     cfg = module.default_config()
     ov = env_overrides_from_meta(meta or {})
     ov.update(overrides)
+    # An explicitly requested stage wins over whatever the checkpoint's config recorded.
+    if env_name == "football":
+        stages = getattr(module, "STAGES", ())
+        if task in stages:
+            ov["stage"] = task
+        elif (meta or {}).get("task") in stages:
+            ov["stage"] = meta["task"]
     if env_name == "backflip":
         cur = config_dict.ConfigDict(ov) if False else cfg.curriculum
         fractions = ov.get("curriculum.rotation_fractions", list(cur.rotation_fractions))
