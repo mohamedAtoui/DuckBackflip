@@ -121,7 +121,7 @@ def default_config() -> config_dict.ConfigDict:
                 torques=-2.0e-4,
                 action_rate=-0.03,
                 joint_limits=-2.0,
-                fall=-10.0,
+                fall=-25.0,  # must outweigh what a lunge-and-topple can collect on the way down
             ),
             approach_sigma=0.05,
             speed_cap=1.5,  # m/s, caps the kick reward
@@ -441,7 +441,12 @@ class Football(duck_base.DuckEnvBase):
         pose_err = jp.sum(jp.square(joints - self._default_actuator))
 
         # Stage gates: every stage keeps the posture terms, and switches on its own objective.
-        want_touch = float(stage in ("touch", "kick", "juggle", "dribble"))
+        # Plain contact is deliberately NOT rewarded during keep-ups. Paying per touch there taught
+        # the policy to lunge at the ball and topple: it fell in 98% of episodes and still scored
+        # +101, because seven touches at 15 each outweighed the fall penalty. During keep-ups only
+        # an airborne touch (a real keep-up) pays.
+        want_touch = float(stage in ("touch", "kick", "dribble"))
+        want_approach = float(stage in ("touch", "kick", "juggle", "dribble"))
         want_kick = float(stage == "kick")
         want_height = float(stage == "juggle")
         want_juggle = float(stage == "juggle")
@@ -453,11 +458,12 @@ class Football(duck_base.DuckEnvBase):
         return {
             "upright": upright * standing,
             "stay_up": (~fallen).astype(jp.float32),
-            "approach": want_touch * jp.exp(-jp.square(foot_dist) / cfg.approach_sigma),
+            "approach": want_approach * jp.exp(-jp.square(foot_dist) / cfg.approach_sigma),
             "touch": want_touch * new_touch / self.dt,
             "kick_speed": want_kick * jp.clip(ball_speed_along, 0.0, cfg.speed_cap),
             "ball_height": want_height * jp.clip(ball_height, 0.0, cfg.height_cap) / cfg.height_cap,
-            "juggle": want_juggle * juggle / self.dt,
+            # Only counts while the robot is still standing, so a keep-up cannot be bought with a dive.
+            "juggle": want_juggle * juggle * upright / self.dt,
             # reward a ball sitting still on the head, most when it is closest to the head site
             "headstall": want_stall * stalling * jp.exp(-jp.square(stall_offset) / 0.01),
             "dribble": want_dribble * jp.clip(ball_speed_along, 0.0, cfg.speed_cap)
