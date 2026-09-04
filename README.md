@@ -122,11 +122,11 @@ policy as a warm start rather than learning to walk from scratch.
 **Football.** One T4, 60M steps for the kick stage (about 2 hours), juggling warm-started from it.
 Measured over 128 clean deterministic episodes with `scripts/evaluate_policy.py`:
 
-| metric | untrained | kick (60M) | juggling |
+| metric | untrained | kick (60M) | juggling (30M) |
 |---|---|---|---|
-| return | −2.0 | +1001 | +76 |
-| ball touches per episode | 0.19 | 65.1 | 2.73 |
-| consecutive keep-ups | 0 | — | 2.6 (best 4) |
+| return | −2.0 | +1001 | +153 |
+| ball touches per episode | 0.19 | 65.1 | 5.04 |
+| consecutive keep-ups | 0 | — | 4.87 (best 6) |
 | falls | 87.5% | 17.2% | 100% |
 | ball travel along commanded heading | — | 0.55 m | — |
 
@@ -139,9 +139,11 @@ The kick policy is unaffected by sensor noise and domain randomization (+813 wit
 before trusting a policy outside the simulator. Its exported ONNX matches the JAX policy to 4e-07 on
 real observations, so it runs through the same onnxruntime path the robot uses onboard.
 
-Juggling gets two to three keep-ups before losing balance. Flicking one leg up to meet a falling
-ball while balancing on the other is hard for this robot on its identified servos, and the policy
-falls at the end of every episode.
+Juggling reaches 4.87 consecutive keep-ups per episode, best of 6, and is likewise unaffected by
+sensor noise (5.0 keep-ups with it on). It still loses balance at the end of every episode:
+flicking one leg up to meet a falling ball while balancing on the other is hard for this robot on
+its identified servos, and nothing in the reward asks it to recover gracefully once the ball is
+gone.
 
 **Backflip.** Not trained. The physics is settled rather than uncertain: the robot needs a 19 cm
 jump (45% of its height) and cannot get there on identified servos, and `T6 kp3 damp0.3 arm0.2` with
