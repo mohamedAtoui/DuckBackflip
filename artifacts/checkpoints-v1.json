@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "release_tag": "checkpoints-v1",
+  "distribution_status": "prepared_not_published",
+  "source": "Existing training checkpoints; preserved configuration and Orbax files.",
+  "checkpoints": [
+    {
+      "name": "football-kick-60m",
+      "archive": "duck-football-kick-60m-v1.tar.gz",
+      "sha256": "5c1ad33b4beda1fb3c2a3429ae740a52a2f4631c5bed5780e183d6323c3e159b",
+      "size_bytes": 1648256,
+      "env": "football",
+      "task": "kick",
+      "step": 60000000,
+      "training_seed": null,
+      "files": {
+        "_CHECKPOINT_METADATA": "af9931e85c24cc0477d90c2606e89d94020d0322cc35f09c556fbdda2edf6143",
+        "_METADATA": "72db39f25d5a1dd2d8af7380f9d2399693969bcf11b2b19077129c657f3f0fe6",
+        "_sharding": "3de9afd17187ae8a0e5b8a88f2816b4acc82592aeb9b6566cc8f56f206d3a6f2",
+        "config.json": "47cc3990c3449c2a8e1547de3e0186f5daaf2cfe221e9067197b79fc36ba362d",
+        "d/cc7fbb2a5a53882fe585781dcb79a136": "d8c2faf614e8847711e41c9c3d1214a6e7326432ac8820916487ccb626ef1dab",
+        "manifest.ocdbt": "3ee078f13d42f523075f3a9f02122764bac1d9303dd983cf0df52649d2ab9be1",
+        "ocdbt.process_0/d/27b758d84064901e35c497a6ee4c3e83": "21c91b5125729574af7c390b3cab8b0945e4dd21f0dad23730c05cb6b28928fd",
+        "ocdbt.process_0/d/333cf5735d90e20bd0ab9405e4db220e": "faeeb4f3f1e96ef91054cb2d82ccea595fbd5969da30903784b6ffb0093633f8",
+        "ocdbt.process_0/d/62cf58aa0bb15d28cf96040ca1cf1811": "860ec40797fa59ca29e80b7460a49117d9af9dab439a48380be5b5d86c4d58f3",
+        "ocdbt.process_0/d/74487680b028e1d5e37605099dffc5cc": "47c378d3809d67791d4118969fb5c343c454aa1e14f3ceb943827cb35529f006",
+        "ocdbt.process_0/d/cd79c68a4b0b3ae403bc152b259a3856": "c898ee5880ad94658b76c3894b014c008daea5c062e4fe2521cc1872f1213b16",
+        "ocdbt.process_0/d/edb4c8c14181a647735421809848062d": "2fbaed7aaedc32d3019baf71b59f4f55a8b3a77f618f72f9de5f532088661d9a",
+        "ocdbt.process_0/manifest.ocdbt": "cfebaa93e734d5c27e58eaeefb03f36dc5715193e2ebd21f22a84aed263726bb"
+      }
+    },
+    {
+      "name": "football-juggle-30m",
+      "archive": "duck-football-juggle-30m-v1.tar.gz",
+      "sha256": "d207f4575dbe35c13f4c3151a84eaa0c3a5ad5b6f5c6fc9ccc827fc0ae4b44df",
+      "size_bytes": 1645776,
+      "env": "football",
+      "task": "juggle",
+      "step": 30000000,
+      "training_seed": null,
+      "files": {
+        "_CHECKPOINT_METADATA": "228de611a8a2506695cb97d61990484f4b2053ee4bf04aa0fed43b54b9559b91",
+        "_METADATA": "72db39f25d5a1dd2d8af7380f9d2399693969bcf11b2b19077129c657f3f0fe6",
+        "_sharding": "3de9afd17187ae8a0e5b8a88f2816b4acc82592aeb9b6566cc8f56f206d3a6f2",
+        "config.json": "bcf2e0eac4622c37ccc653a7be52db8ac85cda2d9b88e8fd068af45acd5edd34",
+        "d/e1faaf054307e4e116b1b5cb5b660184": "59741558d3cfdb928e15808c7531314a6fb73d3d2e86d5d55d4a3f3f4ce563a8",
+        "manifest.ocdbt": "a515e4308c492709838b731c6929ea2f7d235604134bc8d414079936321de823",
+        "ocdbt.process_0/d/077b788a91b82fa8d1f51b5232c052ca": "c43565cd42fb41e326a37d9a544255d6163e6a3d5dbca65454837b7df44721b0",
+        "ocdbt.process_0/d/33342b486a09a52f106ecec9b01187be": "3f6793f393f6b16f82b68437b4ea1cb250c944cc122b3fea6a80ad56423858c1",
+        "ocdbt.process_0/d/64de8228619d32c6ffbb7a21a8d6b0f9": "02d30ce34f832d7e01753b8deb3fb264b727a27f4c2233666b922045aa9cd05c",
+        "ocdbt.process_0/d/693bccff8b6db8b94068ba931c677f18": "cf076bd6111b741f15958b1a240e1d8ff5fa6c3e30ec69de3c60b89aa589d269",
+        "ocdbt.process_0/d/b382925eeca1b8ca861e5a883782e2d1": "abb921f11360187ec32a12f1a91345482ce52a38341796e5aaffd30606408338",
+        "ocdbt.process_0/d/cb62bda2d19f48c8e5e87a1f7326d84f": "ce233440fc717513b2f74961f5b9c9d3344e8cb706eef713e600ec45238b2ac3",
+        "ocdbt.process_0/d/ef8369a154d333dfc45347f159366818": "6efb0e4b292150e4dee0896f541650fcee401f466a4e94d37f2c96d4a03df13e",
+        "ocdbt.process_0/manifest.ocdbt": "f07a5cdc306a77093a0375e037e67f2d824e0c18f2f6d580ec607e6b0779acea"
+      }
+    }
+  ]
+}
