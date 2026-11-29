@@ -41,11 +41,13 @@ These checks run on CPU without a checkpoint. CI runs them on Linux. The longer
 
 ## Reproduce a policy rollout
 
-Checkpoint archives and their hashes are indexed in
-[the checkpoint manifest](artifacts/checkpoints-v1.json). Release preparation and
-installation are described in [reproduction](docs/reproduction.md).
+The [v1 release](https://github.com/mohamedAtoui/DuckBackflip/releases/tag/checkpoints-v1)
+contains kick and juggling policies. [The manifest](artifacts/checkpoints-v1.json)
+records verified archive and file hashes. The installer checks both before loading.
+See [reproduction](docs/reproduction.md) for the protocol.
 
 ```bash
+curl -fL https://github.com/mohamedAtoui/DuckBackflip/releases/download/checkpoints-v1/duck-football-kick-60m-v1.tar.gz -o duck-football-kick-60m-v1.tar.gz
 uv run python -m scripts.checkpoint_release install \
   --archive duck-football-kick-60m-v1.tar.gz --name football-kick-60m
 uv run python -m scripts.render_rollout \
