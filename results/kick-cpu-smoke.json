@@ -1,8 +1,15 @@
 {
   "schema_version": 1,
-  "git_revision": "40f53591e1af28d17dc2447826865ac75c4c9667",
+  "git_revision": "bc1fe12ff14a6899226aa19db4c48054492a6b4f",
   "python": "3.12.12",
   "noise": false,
+  "packages": {
+    "jax": "0.4.38",
+    "mujoco": "3.10.0",
+    "mujoco-mjx": "3.10.0",
+    "brax": "0.12.5",
+    "onnxruntime": "1.23.2"
+  },
   "evaluation_seeds": [
     0,
     1
