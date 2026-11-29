@@ -60,8 +60,11 @@ def wilson_interval(successes: int, n: int, z: float = 1.96) -> Tuple[float, flo
     return (max(0.0, centre - half), min(1.0, centre + half))
 
 
-def evaluate(env, policy, episodes: int, seed: int = 0, noise: bool = False) -> Dict[str, float]:
+def evaluate(env, policy, episodes: int, seed: int = 0, noise: bool = False,
+             success_metric: str | None = None, success_threshold: float = 1.0) -> dict:
     """Run ``episodes`` episodes in parallel and summarise the env's own episode metrics."""
+    if episodes < 1:
+        raise ValueError("episodes must be positive")
     reset = jax.jit(jax.vmap(env.reset))
     step = jax.jit(jax.vmap(env.step))
     policy_fn = jax.jit(jax.vmap(policy, in_axes=(0, None)))
@@ -101,6 +104,25 @@ def evaluate(env, policy, episodes: int, seed: int = 0, noise: bool = False) -> 
             hits = int((np.asarray(acc[k]) > 0.5).sum())
             lo, hi = wilson_interval(hits, episodes)
             out[f"{name}_rate"], out[f"{name}_lo"], out[f"{name}_hi"] = hits / episodes, lo, hi
+    if success_metric is not None:
+        if success_metric not in acc:
+            raise ValueError(f"unknown success metric: {success_metric}")
+        successes = np.asarray(acc[success_metric]) >= success_threshold
+        if "robot/fell" in acc:
+            successes &= np.asarray(acc["robot/fell"]) < 0.5
+        hits = int(successes.sum())
+        out["task_success_count"] = hits
+        out["task_success_rate"] = hits / episodes
+        out["task_success_interval"] = wilson_interval(hits, episodes)
+        out["task_success_criterion"] = {
+            "metric": success_metric, "threshold": success_threshold,
+            "requires_no_fall": "robot/fell" in acc,
+        }
+    out["per_episode"] = [
+        {"return": float(np.asarray(returns)[i]),
+         **{key: float(np.asarray(values)[i]) for key, values in acc.items()}}
+        for i in range(episodes)
+    ]
     if "trick/peak_rot.mean" in out:
         out["peak_rot_deg"] = float(np.degrees(np.asarray(acc["trick/peak_rot"])).mean())
         out["peak_rot_deg_best"] = float(np.degrees(np.asarray(acc["trick/peak_rot"])).max())
