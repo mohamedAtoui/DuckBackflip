@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Any, Sequence, Tuple
 
+from pathlib import Path
+
 import numpy as np
 import onnx
 from onnx import TensorProto, helper, numpy_helper
@@ -95,5 +97,6 @@ def export_onnx(params, act_size: int, ppo_params, obs_size: int, output_path: s
     if widths != hidden + (2 * act_size,):
         raise ValueError(f"policy layer widths {widths} do not match config {hidden + (2 * act_size,)}")
     model = build_model(mean, std, layers, act_size, obs_size)
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     onnx.save(model, str(output_path))
     return str(output_path)

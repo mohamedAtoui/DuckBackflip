@@ -1,0 +1,283 @@
+{
+  "schema_version": 1,
+  "git_revision": "40f53591e1af28d17dc2447826865ac75c4c9667",
+  "python": "3.12.12",
+  "noise": false,
+  "evaluation_seeds": [
+    0,
+    1
+  ],
+  "episodes_per_seed": 2,
+  "policies": [
+    {
+      "checkpoint": "checkpoints/football-kick-60m",
+      "metadata": {
+        "env": "football",
+        "task": "kick",
+        "step": 60000000,
+        "obs_size": 65,
+        "act_size": 14,
+        "env_config": {
+          "ctrl_dt": 0.02,
+          "sim_dt": 0.002,
+          "episode_length": 250,
+          "action_repeat": 1,
+          "action_scale": 0.5,
+          "action_scale_per_joint": true,
+          "dof_vel_scale": 0.05,
+          "soft_joint_pos_limit_factor": 0.95,
+          "max_motor_velocity": 40.0,
+          "solver_iterations": 4,
+          "solver_ls_iterations": 8,
+          "integrator": "implicitfast",
+          "impratio": 10.0,
+          "friction_cone": "pyramidal",
+          "actuator": {
+            "kp_scale": 1.0,
+            "force_scale": 1.0,
+            "damping_scale": 1.0,
+            "frictionloss_scale": 1.0,
+            "armature_scale": 1.0
+          },
+          "stage": "kick",
+          "init_pose_noise": 0.05,
+          "ball_spawn_x": [
+            0.05,
+            0.13
+          ],
+          "ball_spawn_y": [
+            -0.12,
+            0.12
+          ],
+          "ball_spawn_z": [
+            0.03,
+            0.03
+          ],
+          "ball_spawn_speed": 0.0,
+          "headstall_spawn_z": [
+            0.02,
+            0.06
+          ],
+          "juggle_spawn_z": [
+            0.18,
+            0.26
+          ],
+          "reach_radius": 0.55,
+          "lost_ball_steps": 60,
+          "juggle_min_height": 0.08,
+          "curriculum": {
+            "num_levels": 1,
+            "start_level": 0,
+            "adaptive": false
+          },
+          "noise_config": {
+            "level": 1.0,
+            "action_min_delay": 0,
+            "action_max_delay": 1,
+            "imu_min_delay": 0,
+            "imu_max_delay": 1,
+            "scales": {
+              "hip_pos": 0.03,
+              "knee_pos": 0.05,
+              "ankle_pos": 0.08,
+              "joint_vel": 2.5,
+              "gravity": 0.05,
+              "gyro": 0.1,
+              "accelerometer": 0.05,
+              "ball_pos": 0.01,
+              "ball_vel": 0.1
+            }
+          },
+          "reward_config": {
+            "scales": {
+              "upright": 2.0,
+              "stay_up": 1.0,
+              "approach": 3.0,
+              "touch": 15.0,
+              "kick_speed": 6.0,
+              "ball_height": 6.0,
+              "juggle": 40.0,
+              "headstall": 8.0,
+              "dribble": 4.0,
+              "ball_floor": -3.0,
+              "posture": -0.5,
+              "torques": -0.0002,
+              "action_rate": -0.03,
+              "joint_limits": -2.0,
+              "fall": -10.0
+            },
+            "approach_sigma": 0.05,
+            "speed_cap": 1.5,
+            "height_cap": 0.3
+          }
+        },
+        "ppo_params": {
+          "num_timesteps": 60000000,
+          "num_evals": 20,
+          "reward_scaling": 1.0,
+          "episode_length": 250,
+          "normalize_observations": true,
+          "action_repeat": 1,
+          "unroll_length": 20,
+          "num_minibatches": 32,
+          "num_updates_per_batch": 4,
+          "discounting": 0.98,
+          "learning_rate": 0.0003,
+          "entropy_cost": 0.008,
+          "num_envs": 4096,
+          "batch_size": 256,
+          "max_grad_norm": 1.0,
+          "network_factory": {
+            "policy_hidden_layer_sizes": [
+              512,
+              256,
+              128
+            ],
+            "value_hidden_layer_sizes": [
+              512,
+              256,
+              128
+            ],
+            "policy_obs_key": "state",
+            "value_obs_key": "privileged_state"
+          },
+          "clipping_epsilon": 0.2,
+          "num_resets_per_eval": 0
+        },
+        "final": true
+      },
+      "file_sha256": {
+        "_CHECKPOINT_METADATA": "af9931e85c24cc0477d90c2606e89d94020d0322cc35f09c556fbdda2edf6143",
+        "_METADATA": "72db39f25d5a1dd2d8af7380f9d2399693969bcf11b2b19077129c657f3f0fe6",
+        "_sharding": "3de9afd17187ae8a0e5b8a88f2816b4acc82592aeb9b6566cc8f56f206d3a6f2",
+        "config.json": "47cc3990c3449c2a8e1547de3e0186f5daaf2cfe221e9067197b79fc36ba362d",
+        "d/cc7fbb2a5a53882fe585781dcb79a136": "d8c2faf614e8847711e41c9c3d1214a6e7326432ac8820916487ccb626ef1dab",
+        "manifest.ocdbt": "3ee078f13d42f523075f3a9f02122764bac1d9303dd983cf0df52649d2ab9be1",
+        "ocdbt.process_0/d/27b758d84064901e35c497a6ee4c3e83": "21c91b5125729574af7c390b3cab8b0945e4dd21f0dad23730c05cb6b28928fd",
+        "ocdbt.process_0/d/333cf5735d90e20bd0ab9405e4db220e": "faeeb4f3f1e96ef91054cb2d82ccea595fbd5969da30903784b6ffb0093633f8",
+        "ocdbt.process_0/d/62cf58aa0bb15d28cf96040ca1cf1811": "860ec40797fa59ca29e80b7460a49117d9af9dab439a48380be5b5d86c4d58f3",
+        "ocdbt.process_0/d/74487680b028e1d5e37605099dffc5cc": "47c378d3809d67791d4118969fb5c343c454aa1e14f3ceb943827cb35529f006",
+        "ocdbt.process_0/d/cd79c68a4b0b3ae403bc152b259a3856": "c898ee5880ad94658b76c3894b014c008daea5c062e4fe2521cc1872f1213b16",
+        "ocdbt.process_0/d/edb4c8c14181a647735421809848062d": "2fbaed7aaedc32d3019baf71b59f4f55a8b3a77f618f72f9de5f532088661d9a",
+        "ocdbt.process_0/manifest.ocdbt": "cfebaa93e734d5c27e58eaeefb03f36dc5715193e2ebd21f22a84aed263726bb"
+      },
+      "runs": [
+        {
+          "evaluation_seed": 0,
+          "episodes": 2,
+          "return": 1013.474609375,
+          "ball/best_height.mean": 0.07902075350284576,
+          "ball/best_height.max": 0.10692019760608673,
+          "ball/juggles.mean": 0.0,
+          "ball/juggles.max": 0.0,
+          "ball/stall_steps.mean": 0.0,
+          "ball/stall_steps.max": 0.0,
+          "ball/touches.mean": 65.5,
+          "ball/touches.max": 92.0,
+          "ball/travel.mean": 0.8989889621734619,
+          "ball/travel.max": 1.5957119464874268,
+          "robot/fell.mean": 0.0,
+          "robot/fell.max": 0.0,
+          "fell_rate": 0.0,
+          "fell_lo": 0.0,
+          "fell_hi": 0.6576280471103807,
+          "task_success_count": 1,
+          "task_success_rate": 0.5,
+          "task_success_interval": [
+            0.09452865480086614,
+            0.9054713451991339
+          ],
+          "task_success_criterion": {
+            "metric": "ball/travel",
+            "threshold": 0.5,
+            "requires_no_fall": true
+          },
+          "per_episode": [
+            {
+              "return": 619.3489379882812,
+              "ball/best_height": 0.10692019760608673,
+              "ball/juggles": 0.0,
+              "ball/stall_steps": 0.0,
+              "ball/touches": 39.0,
+              "ball/travel": 1.5957119464874268,
+              "robot/fell": 0.0
+            },
+            {
+              "return": 1407.600341796875,
+              "ball/best_height": 0.051121316850185394,
+              "ball/juggles": 0.0,
+              "ball/stall_steps": 0.0,
+              "ball/touches": 92.0,
+              "ball/travel": 0.20226599276065826,
+              "robot/fell": 0.0
+            }
+          ]
+        },
+        {
+          "evaluation_seed": 1,
+          "episodes": 2,
+          "return": 1355.2996826171875,
+          "ball/best_height.mean": 0.11014299839735031,
+          "ball/best_height.max": 0.17064422369003296,
+          "ball/juggles.mean": 0.0,
+          "ball/juggles.max": 0.0,
+          "ball/stall_steps.mean": 0.0,
+          "ball/stall_steps.max": 0.0,
+          "ball/touches.mean": 88.5,
+          "ball/touches.max": 91.0,
+          "ball/travel.mean": 0.2213064432144165,
+          "ball/travel.max": 0.2336580604314804,
+          "robot/fell.mean": 0.0,
+          "robot/fell.max": 0.0,
+          "fell_rate": 0.0,
+          "fell_lo": 0.0,
+          "fell_hi": 0.6576280471103807,
+          "task_success_count": 0,
+          "task_success_rate": 0.0,
+          "task_success_interval": [
+            0.0,
+            0.6576280471103807
+          ],
+          "task_success_criterion": {
+            "metric": "ball/travel",
+            "threshold": 0.5,
+            "requires_no_fall": true
+          },
+          "per_episode": [
+            {
+              "return": 1317.9737548828125,
+              "ball/best_height": 0.049641773104667664,
+              "ball/juggles": 0.0,
+              "ball/stall_steps": 0.0,
+              "ball/touches": 86.0,
+              "ball/travel": 0.2089548259973526,
+              "robot/fell": 0.0
+            },
+            {
+              "return": 1392.6256103515625,
+              "ball/best_height": 0.17064422369003296,
+              "ball/juggles": 0.0,
+              "ball/stall_steps": 0.0,
+              "ball/touches": 91.0,
+              "ball/travel": 0.2336580604314804,
+              "robot/fell": 0.0
+            }
+          ]
+        }
+      ],
+      "episodes": 4,
+      "task_successes": 1,
+      "task_success_rate": 0.25,
+      "task_success_interval": [
+        0.045586062644636216,
+        0.6993639475573634
+      ],
+      "falls_or_crashes": 0,
+      "fall_or_crash_rate": 0.0,
+      "fall_or_crash_interval": [
+        0.0,
+        0.48990002040399916
+      ]
+    }
+  ]
+}
