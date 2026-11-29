@@ -2,20 +2,22 @@
 
 ## Checkpoints
 
-`artifacts/checkpoints-v1.json` indexes two existing Orbax checkpoints: football
-kick at 60M steps and juggling at 30M steps. The archives are prepared, **not yet
-published**. Do not claim the release is downloadable until its assets are uploaded.
-No backflip checkpoint is included.
+The [checkpoints-v1 release](https://github.com/mohamedAtoui/DuckBackflip/releases/tag/checkpoints-v1)
+contains two existing Orbax checkpoints: football kick at 60M steps and juggling
+at 30M steps. No backflip checkpoint is included.
 
-Release maintainers: upload the manifest's exact archive names to a release named
-`checkpoints-v1`. Set `distribution_status` to `published` only after verifying
-all downloadable assets against their SHA-256 digests. The config and individual
-Orbax files are also hashed. Do not repackage an archive without updating hashes.
+[The manifest](../artifacts/checkpoints-v1.json) records direct asset URLs,
+archive hashes, saved configuration, and every Orbax file hash. Both anonymous
+GitHub downloads were hash-verified, installed, restored, and used for finite
+CPU policy inference. The release tag points to the verified merged source SHA.
 
-Once published, download the archives from this repository's GitHub Releases,
-then install with `scripts.checkpoint_release install` as shown in the README.
-Installation verifies archive and file hashes and refuses existing destinations,
-links, special files, and path traversal. Load only checkpoints you trust.
+Download the kick archive with the README command, then install it using
+`scripts.checkpoint_release install`. For juggling, download
+[duck-football-juggle-30m-v1.tar.gz](https://github.com/mohamedAtoui/DuckBackflip/releases/download/checkpoints-v1/duck-football-juggle-30m-v1.tar.gz)
+and pass `--name football-juggle-30m`. Installation verifies archive and file
+hashes and refuses existing destinations, links, special files, and path
+traversal. Load only checkpoints you trust. Repackaging changes archive hashes;
+maintainers must publish new manifests for any changed artifact.
 
 The fixed showcase command uses `football-kick-60m`, reset seed 0, 250 control
 steps, and the saved environment config. It produces a reproducible policy

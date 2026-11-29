@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "release_tag": "checkpoints-v1",
-  "distribution_status": "prepared_not_published",
+  "distribution_status": "published",
   "source": "Existing training checkpoints; preserved configuration and Orbax files.",
   "checkpoints": [
     {
@@ -27,7 +27,8 @@
         "ocdbt.process_0/d/cd79c68a4b0b3ae403bc152b259a3856": "c898ee5880ad94658b76c3894b014c008daea5c062e4fe2521cc1872f1213b16",
         "ocdbt.process_0/d/edb4c8c14181a647735421809848062d": "2fbaed7aaedc32d3019baf71b59f4f55a8b3a77f618f72f9de5f532088661d9a",
         "ocdbt.process_0/manifest.ocdbt": "cfebaa93e734d5c27e58eaeefb03f36dc5715193e2ebd21f22a84aed263726bb"
-      }
+      },
+      "download_url": "https://github.com/mohamedAtoui/DuckBackflip/releases/download/checkpoints-v1/duck-football-kick-60m-v1.tar.gz"
     },
     {
       "name": "football-juggle-30m",
@@ -53,7 +54,11 @@
         "ocdbt.process_0/d/cb62bda2d19f48c8e5e87a1f7326d84f": "ce233440fc717513b2f74961f5b9c9d3344e8cb706eef713e600ec45238b2ac3",
         "ocdbt.process_0/d/ef8369a154d333dfc45347f159366818": "6efb0e4b292150e4dee0896f541650fcee401f466a4e94d37f2c96d4a03df13e",
         "ocdbt.process_0/manifest.ocdbt": "f07a5cdc306a77093a0375e037e67f2d824e0c18f2f6d580ec607e6b0779acea"
-      }
+      },
+      "download_url": "https://github.com/mohamedAtoui/DuckBackflip/releases/download/checkpoints-v1/duck-football-juggle-30m-v1.tar.gz"
     }
-  ]
+  ],
+  "release_url": "https://github.com/mohamedAtoui/DuckBackflip/releases/tag/checkpoints-v1",
+  "release_commit": "886ada97882b924b9f5be3cc98eb1bd776cea9ba",
+  "verification": "Both anonymous GitHub downloads matched archive and extracted-file SHA-256 values; both restored policies produced finite CPU actions."
 }
